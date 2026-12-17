@@ -44,7 +44,7 @@ jobs:
             <key>CFBundleShortVersionString</key>
             <string>6.0</string>
             <key>CFBundleVersion</key>
-            <string>62</string>
+            <string>65</string>
             <key>LSRequiresIPhoneOS</key>
             <true/>
             <key>UILaunchScreen</key>
@@ -89,7 +89,7 @@ jobs:
                   PRODUCT_NAME: C17Tools
                   PRODUCT_BUNDLE_IDENTIFIER: com.c17tools.congnghe
                   MARKETING_VERSION: "6.0"
-                  CURRENT_PROJECT_VERSION: "62"
+                  CURRENT_PROJECT_VERSION: "65"
                   SWIFT_VERSION: "5.9"
                   TARGETED_DEVICE_FAMILY: "1,2"
                   IPHONEOS_DEPLOYMENT_TARGET: "15.0"
@@ -145,26 +145,26 @@ jobs:
                   case .baccarat: return "suit.spade.fill"
                   case .xocdia:   return "circle.grid.2x2.fill"
                   case .quayhu:   return "sparkles"
-                  case .dabong:   return "soccerball"
+                  case .dabong:   return "sportscourt.fill"
                   case .khac:     return "cpu.fill"
                   }
               }
 
               var accent: Color {
                   switch self {
-                  case .taixiu:   return Color(hex: "#3B82F6")
-                  case .baccarat: return Color(hex: "#F59E0B")
+                  case .taixiu:   return Color(hex: "#00E5FF")
+                  case .baccarat: return Color(hex: "#FBBF24")
                   case .xocdia:   return Color(hex: "#10B981")
                   case .quayhu:   return Color(hex: "#EC4899")
                   case .dabong:   return Color(hex: "#22C55E")
-                  case .khac:     return Color(hex: "#8B5CF6")
+                  case .khac:     return Color(hex: "#A855F7")
                   }
               }
 
               var secondaryAccent: Color {
                   switch self {
-                  case .taixiu:   return Color(hex: "#06B6D4")
-                  case .baccarat: return Color(hex: "#EF4444")
+                  case .taixiu:   return Color(hex: "#3B82F6")
+                  case .baccarat: return Color(hex: "#F43F5E")
                   case .xocdia:   return Color(hex: "#34D399")
                   case .quayhu:   return Color(hex: "#F97316")
                   case .dabong:   return Color(hex: "#38BDF8")
@@ -192,6 +192,17 @@ jobs:
               let has_md5: Bool?
 
               var id: String { game_key }
+
+              var isMaintenance: Bool {
+                  is_maintenance == true
+              }
+
+              var displayMaintenanceMessage: String {
+                  let msg = (maintenance_message ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                  return msg.isEmpty
+                      ? "Máy chủ game này đang tạm nâng cấp & bảo trì thuật toán AI. Vui lòng quay lại sau."
+                      : msg
+              }
 
               var resolvedZone: GameZone {
                   GameZone(rawValue: (zone ?? "").lowercased()) ?? .taixiu
@@ -268,7 +279,7 @@ jobs:
           EOF
 
           # =====================================================
-          # 2. Theme.swift
+          # 2. Theme.swift (3D Holographic Glass + Neon LED)
           # =====================================================
           cat << 'EOF' > C17ToolsApp/Sources/Theme.swift
           import SwiftUI
@@ -285,7 +296,7 @@ jobs:
                   case 6:
                       (r, g, b) = ((int >> 16) & 0xFF, (int >> 8) & 0xFF, int & 0xFF)
                   default:
-                      (r, g, b) = (59, 130, 246)
+                      (r, g, b) = (0, 229, 255)
                   }
                   self.init(
                       .sRGB,
@@ -298,70 +309,297 @@ jobs:
           }
 
           enum C17Theme {
-              // Refined Midnight Luxury + Vivid Balanced Accents
-              static let bgTop       = Color(hex: "#090E1A")
-              static let bgBottom    = Color(hex: "#0F172A")
-              static let surface     = Color(hex: "#141E33")
-              static let surfaceHigh = Color(hex: "#1B2842")
-              static let border      = Color.white.opacity(0.10)
+              static let bgDeep      = Color(hex: "#040711")
+              static let bgMid       = Color(hex: "#090F24")
+              static let bgEnd       = Color(hex: "#0B112B")
+              static let glassFill   = Color(hex: "#0E1730")
+              static let surfaceHigh = Color(hex: "#162244")
+              static let border      = Color.white.opacity(0.12)
 
-              static let royalBlue   = Color(hex: "#2563EB")
+              static let neonCyan    = Color(hex: "#00E5FF")
+              static let royalBlue   = Color(hex: "#3B82F6")
+              static let neonIndigo  = Color(hex: "#6366F1")
+              static let neonViolet  = Color(hex: "#A855F7")
+              static let neonPink    = Color(hex: "#EC4899")
               static let skyBlue     = Color(hex: "#38BDF8")
               static let gold        = Color(hex: "#F59E0B")
               static let goldLight   = Color(hex: "#FBBF24")
               static let emerald     = Color(hex: "#10B981")
-              static let crimson     = Color(hex: "#EF4444")
-              static let rose        = Color(hex: "#F43F5E")
+              static let crimson     = Color(hex: "#FF3B5C")
+              static let amberWarn   = Color(hex: "#F97316")
               static let textPrimary = Color(hex: "#F8FAFC")
               static let textMuted   = Color(hex: "#94A3B8")
 
               static var pageBackground: some View {
+                  AnimatedAuroraBackground()
+              }
+          }
+
+          struct AnimatedAuroraBackground: View {
+              @AppStorage("c17_bg3d") private var bg3DEnabled: Bool = true
+              @State private var drift = false
+
+              var body: some View {
                   ZStack {
                       LinearGradient(
-                          colors: [bgTop, bgBottom, Color(hex: "#0B1221")],
+                          colors: [C17Theme.bgDeep, C17Theme.bgMid, C17Theme.bgEnd],
                           startPoint: .topLeading,
                           endPoint: .bottomTrailing
                       )
-                      RadialGradient(
-                          colors: [royalBlue.opacity(0.18), Color.clear],
-                          center: .topTrailing,
-                          startRadius: 20,
-                          endRadius: 340
-                      )
-                      RadialGradient(
-                          colors: [gold.opacity(0.10), Color.clear],
-                          center: .bottomLeading,
-                          startRadius: 10,
-                          endRadius: 300
-                      )
+
+                      // Subtle 3D Cyber Grid Overlay
+                      Canvas { ctx, size in
+                          let step: CGFloat = 34
+                          var path = Path()
+                          var x: CGFloat = 0
+                          while x <= size.width {
+                              path.move(to: CGPoint(x: x, y: 0))
+                              path.addLine(to: CGPoint(x: x, y: size.height))
+                              x += step
+                          }
+                          var y: CGFloat = 0
+                          while y <= size.height {
+                              path.move(to: CGPoint(x: 0, y: y))
+                              path.addLine(to: CGPoint(x: size.width, y: y))
+                              y += step
+                          }
+                          ctx.stroke(path, with: .color(C17Theme.neonCyan.opacity(0.045)), lineWidth: 0.6)
+                      }
+
+                      // 3D Blurred Nebula Orbs
+                      Circle()
+                          .fill(C17Theme.neonCyan.opacity(0.20))
+                          .frame(width: 280, height: 280)
+                          .blur(radius: 75)
+                          .offset(x: drift ? 115 : 65, y: drift ? -260 : -320)
+
+                      Circle()
+                          .fill(C17Theme.neonViolet.opacity(0.22))
+                          .frame(width: 310, height: 310)
+                          .blur(radius: 85)
+                          .offset(x: drift ? -110 : -70, y: drift ? -60 : -140)
+
+                      Circle()
+                          .fill(C17Theme.royalBlue.opacity(0.18))
+                          .frame(width: 260, height: 260)
+                          .blur(radius: 70)
+                          .offset(x: drift ? 120 : 80, y: drift ? 230 : 290)
+
+                      Circle()
+                          .fill(C17Theme.gold.opacity(0.11))
+                          .frame(width: 220, height: 220)
+                          .blur(radius: 68)
+                          .offset(x: drift ? -95 : -130, y: drift ? 290 : 240)
                   }
                   .ignoresSafeArea()
+                  .onAppear {
+                      guard bg3DEnabled else { return }
+                      withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
+                          drift = true
+                      }
+                  }
+                  .onChange(of: bg3DEnabled) { enabled in
+                      if enabled {
+                          withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
+                              drift = true
+                          }
+                      } else {
+                          withAnimation(.easeOut(duration: 0.4)) {
+                              drift = false
+                          }
+                      }
+                  }
+              }
+          }
+
+          struct C17BrandLogo: View {
+              var size: CGFloat = 96
+              var showHalo: Bool = true
+              @AppStorage("c17_led") private var ledEnabled: Bool = true
+              @State private var spin = false
+              @State private var floatUp = false
+
+              var body: some View {
+                  ZStack {
+                      // Outer 3D blurred aura
+                      if showHalo {
+                          Circle()
+                              .fill(
+                                  AngularGradient(
+                                      colors: [C17Theme.neonCyan, C17Theme.neonViolet, C17Theme.neonPink, C17Theme.goldLight, C17Theme.neonCyan],
+                                      center: .center
+                                  )
+                              )
+                              .frame(width: size * 1.18, height: size * 1.18)
+                              .blur(radius: size * 0.18)
+                              .opacity(ledEnabled ? 0.55 : 0.22)
+                              .rotationEffect(.degrees(spin ? 360 : 0))
+                      }
+
+                      // Animated rotating LED ring
+                      Circle()
+                          .stroke(
+                              AngularGradient(
+                                  colors: [C17Theme.neonCyan, C17Theme.royalBlue, C17Theme.neonViolet, C17Theme.goldLight, C17Theme.neonCyan],
+                                  center: .center
+                              ),
+                              lineWidth: max(2.2, size * 0.036)
+                          )
+                          .frame(width: size * 1.04, height: size * 1.04)
+                          .rotationEffect(.degrees(spin ? 360 : 0))
+
+                      // Inner counter-rotating dashed tech ring
+                      Circle()
+                          .stroke(
+                              Color.white.opacity(0.28),
+                              style: StrokeStyle(lineWidth: 1, dash: [4, 6])
+                          )
+                          .frame(width: size * 0.92, height: size * 0.92)
+                          .rotationEffect(.degrees(spin ? -360 : 0))
+
+                      // 3D Glass Medallion
+                      Circle()
+                          .fill(
+                              LinearGradient(
+                                  colors: [
+                                      Color(hex: "#162447").opacity(0.92),
+                                      Color(hex: "#080D1F").opacity(0.96)
+                                  ],
+                                  startPoint: .topLeading,
+                                  endPoint: .bottomTrailing
+                              )
+                          )
+                          .frame(width: size * 0.86, height: size * 0.86)
+                          .overlay(
+                              // Top specular glass highlight
+                              Circle()
+                                  .fill(
+                                      LinearGradient(
+                                          colors: [Color.white.opacity(0.32), Color.clear, Color.clear],
+                                          startPoint: .top,
+                                          endPoint: .bottom
+                                      )
+                                  )
+                                  .padding(size * 0.04)
+                          )
+                          .overlay(
+                              Circle()
+                                  .stroke(Color.white.opacity(0.22), lineWidth: 1)
+                          )
+                          .shadow(color: C17Theme.neonCyan.opacity(0.35), radius: 10, x: 0, y: 4)
+
+                      // Center 3D Monogram "C17"
+                      VStack(spacing: 0) {
+                          Text("C17")
+                              .font(.system(size: size * 0.30, weight: .black, design: .rounded))
+                              .foregroundStyle(
+                                  LinearGradient(
+                                      colors: [C17Theme.neonCyan, .white, C17Theme.goldLight],
+                                      startPoint: .topLeading,
+                                      endPoint: .bottomTrailing
+                                  )
+                              )
+                              .shadow(color: C17Theme.neonCyan.opacity(0.75), radius: 6, x: 0, y: 0)
+                          Text("TECH")
+                              .font(.system(size: max(6, size * 0.095), weight: .heavy, design: .monospaced))
+                              .foregroundColor(C17Theme.goldLight.opacity(0.9))
+                              .tracking(size * 0.025)
+                      }
+                  }
+                  .offset(y: (showHalo && floatUp) ? -4 : 0)
+                  .onAppear {
+                      guard ledEnabled else { return }
+                      withAnimation(.linear(duration: 6.0).repeatForever(autoreverses: false)) {
+                          spin = true
+                      }
+                      if showHalo {
+                          withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+                              floatUp = true
+                          }
+                      }
+                  }
+                  .onChange(of: ledEnabled) { enabled in
+                      if enabled {
+                          withAnimation(.linear(duration: 6.0).repeatForever(autoreverses: false)) {
+                              spin = true
+                          }
+                      } else {
+                          withAnimation(.easeOut(duration: 0.3)) {
+                              spin = false
+                          }
+                      }
+                  }
               }
           }
 
           struct LuxuryCard<Content: View>: View {
-              var accent: Color = C17Theme.royalBlue
-              var radius: CGFloat = 18
+              var accent: Color = C17Theme.neonCyan
+              var secondary: Color? = nil
+              var radius: CGFloat = 20
+              var animateLED: Bool = false
+              @AppStorage("c17_led") private var ledEnabled: Bool = true
+              @State private var angle: Double = 0
               @ViewBuilder let content: () -> Content
 
+              private var secondColor: Color {
+                  secondary ?? C17Theme.neonViolet
+              }
+
               var body: some View {
+                  let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
                   content()
                       .background(
-                          RoundedRectangle(cornerRadius: radius, style: .continuous)
-                              .fill(C17Theme.surface.opacity(0.95))
-                              .overlay(
-                                  RoundedRectangle(cornerRadius: radius, style: .continuous)
-                                      .stroke(
-                                          LinearGradient(
-                                              colors: [accent.opacity(0.55), Color.white.opacity(0.08), accent.opacity(0.25)],
-                                              startPoint: .topLeading,
-                                              endPoint: .bottomTrailing
-                                          ),
-                                          lineWidth: 1.2
-                                      )
+                          ZStack {
+                              // Frosted translucent 3D glass fill
+                              shape.fill(.ultraThinMaterial)
+                              shape.fill(
+                                  LinearGradient(
+                                      colors: [
+                                          C17Theme.glassFill.opacity(0.78),
+                                          C17Theme.bgDeep.opacity(0.68)
+                                      ],
+                                      startPoint: .topLeading,
+                                      endPoint: .bottomTrailing
+                                  )
                               )
-                              .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 6)
+                              // Subtle internal specular sheen
+                              shape.fill(
+                                  LinearGradient(
+                                      colors: [Color.white.opacity(0.11), Color.clear, accent.opacity(0.06)],
+                                      startPoint: .topLeading,
+                                      endPoint: .bottomTrailing
+                                  )
+                              )
+                          }
                       )
+                      .overlay(
+                          shape.stroke(
+                              ledEnabled && animateLED
+                              ? AnyShapeStyle(
+                                  AngularGradient(
+                                      gradient: Gradient(colors: [accent, secondColor, Color.white.opacity(0.65), accent]),
+                                      center: .center,
+                                      angle: .degrees(angle)
+                                  )
+                              )
+                              : AnyShapeStyle(
+                                  LinearGradient(
+                                      colors: [accent.opacity(0.72), Color.white.opacity(0.16), secondColor.opacity(0.45)],
+                                      startPoint: .topLeading,
+                                      endPoint: .bottomTrailing
+                                  )
+                              ),
+                              lineWidth: (ledEnabled && animateLED) ? 1.6 : 1.2
+                          )
+                      )
+                      .shadow(color: accent.opacity(ledEnabled ? 0.22 : 0.08), radius: 12, x: 0, y: 5)
+                      .shadow(color: Color.black.opacity(0.42), radius: 14, x: 0, y: 8)
+                      .onAppear {
+                          guard ledEnabled && animateLED else { return }
+                          withAnimation(.linear(duration: 4.8).repeatForever(autoreverses: false)) {
+                              angle = 360
+                          }
+                      }
               }
           }
 
@@ -372,19 +610,29 @@ jobs:
               var body: some View {
                   ZStack {
                       Circle()
-                          .fill(color.opacity(0.35))
-                          .frame(width: 12, height: 12)
-                          .scaleEffect(pulse ? 1.5 : 0.8)
-                          .opacity(pulse ? 0.0 : 0.9)
+                          .fill(color.opacity(0.42))
+                          .frame(width: 13, height: 13)
+                          .scaleEffect(pulse ? 1.55 : 0.8)
+                          .opacity(pulse ? 0.0 : 0.95)
                       Circle()
                           .fill(color)
                           .frame(width: 7, height: 7)
+                          .shadow(color: color, radius: 4)
                   }
                   .onAppear {
-                      withAnimation(.easeOut(duration: 1.2).repeatForever(autoreverses: false)) {
+                      withAnimation(.easeOut(duration: 1.15).repeatForever(autoreverses: false)) {
                           pulse = true
                       }
                   }
+              }
+          }
+
+          struct NeonGlowButtonStyle: ButtonStyle {
+              func makeBody(configuration: Configuration) -> some View {
+                  configuration.label
+                      .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
+                      .brightness(configuration.isPressed ? 0.08 : 0.0)
+                      .animation(.spring(response: 0.25, dampingFraction: 0.65), value: configuration.isPressed)
               }
           }
 
@@ -396,6 +644,14 @@ jobs:
               static var hapticEnabled: Bool {
                   get { UserDefaults.standard.object(forKey: "c17_haptic") as? Bool ?? true }
                   set { UserDefaults.standard.set(newValue, forKey: "c17_haptic") }
+              }
+              static var ledEnabled: Bool {
+                  get { UserDefaults.standard.object(forKey: "c17_led") as? Bool ?? true }
+                  set { UserDefaults.standard.set(newValue, forKey: "c17_led") }
+              }
+              static var bg3DEnabled: Bool {
+                  get { UserDefaults.standard.object(forKey: "c17_bg3d") as? Bool ?? true }
+                  set { UserDefaults.standard.set(newValue, forKey: "c17_bg3d") }
               }
 
               static func click() {
@@ -563,7 +819,7 @@ jobs:
           EOF
 
           # =====================================================
-          # 4. PiPManager.swift (True iOS Picture-in-Picture Engine)
+          # 4. PiPManager.swift (Neon Glassmorphic 3D LED PiP Engine)
           # =====================================================
           cat << 'EOF' > C17ToolsApp/Sources/PiPManager.swift
           import Foundation
@@ -593,10 +849,10 @@ jobs:
 
               func attachToWindow(_ window: UIWindow) {
                   guard hostView == nil else { return }
-                  let hv = PiPHostView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
+                  let hv = PiPHostView(frame: CGRect(x: 0, y: 0, width: 320, height: 160))
                   hv.backgroundColor = .clear
                   hv.isUserInteractionEnabled = false
-                  hv.alpha = 0.01 // Must stay in view hierarchy for iOS PiP
+                  hv.alpha = 0.01
                   hv.displayLayer.videoGravity = .resizeAspect
                   window.addSubview(hv)
                   hostView = hv
@@ -623,11 +879,11 @@ jobs:
               func start(with state: PiPDisplayState) {
                   currentState = state
                   configureAudioSession()
-                  if hostView == nil, let win = UIApplication.shared.connectedScenes
-                      .compactMap({ $0 as? UIWindowScene })
-                      .flatMap({ $0.windows })
-                      .first(where: { $0.isKeyWindow }) {
-                      attachToWindow(win)
+                  if hostView == nil {
+                      let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                      let win = scenes.flatMap { $0.windows }.first(where: { $0.isKeyWindow })
+                          ?? scenes.flatMap { $0.windows }.first
+                      if let w = win { attachToWindow(w) }
                   }
                   enqueueCurrentFrame()
                   startRenderLoop()
@@ -642,6 +898,12 @@ jobs:
                           self?.pipController?.startPictureInPicture()
                       }
                   }
+              }
+
+              func previewDemo() {
+                  let sampleNormal = PredictionData(phien: "#3291088", du_doan: "Tài", ti_le: "89%", mode: "hu")
+                  let sampleMD5 = PredictionData(phien: "#3291088", du_doan: "Xỉu", ti_le: "84%", mode: "md5")
+                  start(with: .dualTaiXiu(gameName: "C17 Demo", normal: sampleNormal, md5: sampleMD5))
               }
 
               func update(state: PiPDisplayState) {
@@ -663,7 +925,7 @@ jobs:
 
               private func startRenderLoop() {
                   renderTimer?.invalidate()
-                  renderTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                  renderTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
                       Task { @MainActor in
                           guard let self = self else { return }
                           self.pulseTick += 1
@@ -685,7 +947,7 @@ jobs:
               nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
                   Task { @MainActor in
                       self.isActive = true
-                      self.statusText = "PiP đang hoạt động"
+                      self.statusText = "PiP Neon đang hoạt động"
                   }
               }
 
@@ -722,7 +984,7 @@ jobs:
                   completionHandler()
               }
 
-              // MARK: - CoreGraphics 2x Retina PiP Renderer
+              // MARK: - CoreGraphics 2x Retina Neon Glass 3D LED Renderer
               private func buildSampleBuffer(for state: PiPDisplayState, tick: Int) -> CMSampleBuffer? {
                   let width = 760
                   let height = 380
@@ -753,7 +1015,6 @@ jobs:
                       bitmapInfo: bitmapInfo
                   ) else { return nil }
 
-                  // Flip coordinate system to top-left origin for UIKit drawing
                   UIGraphicsPushContext(ctx)
                   ctx.translateBy(x: 0, y: CGFloat(height))
                   ctx.scaleBy(x: 1, y: -1)
@@ -787,130 +1048,241 @@ jobs:
 
               private func drawPiPCard(in ctx: CGContext, size: CGSize, state: PiPDisplayState, tick: Int) {
                   let rect = CGRect(origin: .zero, size: size)
+                  let cs = CGColorSpaceCreateDeviceRGB()
 
-                  // Deep Midnight Luxury Background
-                  let bgColors = [UIColor(red: 0.04, green: 0.06, blue: 0.12, alpha: 1).cgColor,
-                                  UIColor(red: 0.08, green: 0.12, blue: 0.22, alpha: 1).cgColor] as CFArray
-                  if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: bgColors, locations: [0, 1]) {
+                  // Translucent-style Cosmic Obsidian Glass Background
+                  let bgColors = [
+                      UIColor(red: 0.02, green: 0.04, blue: 0.11, alpha: 1.0).cgColor,
+                      UIColor(red: 0.05, green: 0.07, blue: 0.19, alpha: 1.0).cgColor,
+                      UIColor(red: 0.03, green: 0.05, blue: 0.14, alpha: 1.0).cgColor
+                  ] as CFArray
+                  if let grad = CGGradient(colorsSpace: cs, colors: bgColors, locations: [0.0, 0.52, 1.0]) {
                       ctx.drawLinearGradient(grad, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
                   }
 
-                  // Outer crisp border
-                  let borderPath = UIBezierPath(roundedRect: rect.insetBy(dx: 8, dy: 8), cornerRadius: 26)
-                  UIColor(red: 0.96, green: 0.62, blue: 0.04, alpha: 0.85).setStroke()
-                  borderPath.lineWidth = 4
-                  borderPath.stroke()
+                  // Corner 3D Neon Nebula Glows
+                  drawRadialGlow(ctx: ctx, center: CGPoint(x: 80, y: 60), radius: 220, color: UIColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 0.24))
+                  drawRadialGlow(ctx: ctx, center: CGPoint(x: size.width - 70, y: 80), radius: 210, color: UIColor(red: 0.66, green: 0.33, blue: 0.97, alpha: 0.24))
+                  drawRadialGlow(ctx: ctx, center: CGPoint(x: size.width * 0.5, y: size.height - 20), radius: 240, color: UIColor(red: 0.98, green: 0.75, blue: 0.14, alpha: 0.14))
+
+                  // Subtle Cyber Grid Pattern
+                  ctx.saveGState()
+                  ctx.setStrokeColor(UIColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 0.06).cgColor)
+                  ctx.setLineWidth(1)
+                  var gx: CGFloat = 0
+                  while gx < size.width {
+                      ctx.move(to: CGPoint(x: gx, y: 0))
+                      ctx.addLine(to: CGPoint(x: gx, y: size.height))
+                      gx += 38
+                  }
+                  var gy: CGFloat = 0
+                  while gy < size.height {
+                      ctx.move(to: CGPoint(x: 0, y: gy))
+                      ctx.addLine(to: CGPoint(x: size.width, y: gy))
+                      gy += 38
+                  }
+                  ctx.strokePath()
+                  ctx.restoreGState()
+
+                  // Outer Animated LED Neon Border (Bloom + Sharp Sweep)
+                  let outerRect = rect.insetBy(dx: 7, dy: 7)
+                  let outerPath = UIBezierPath(roundedRect: outerRect, cornerRadius: 28)
+
+                  ctx.saveGState()
+                  outerPath.addClip()
+                  let sweepShift = CGFloat((tick % 8)) / 8.0
+                  let startPt = CGPoint(x: size.width * sweepShift, y: 0)
+                  let endPt = CGPoint(x: size.width * (1.0 - sweepShift), y: size.height)
+                  let ledColors = [
+                      UIColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 1.0).cgColor,
+                      UIColor(red: 0.39, green: 0.40, blue: 0.95, alpha: 1.0).cgColor,
+                      UIColor(red: 0.93, green: 0.28, blue: 0.60, alpha: 1.0).cgColor,
+                      UIColor(red: 0.98, green: 0.75, blue: 0.14, alpha: 1.0).cgColor
+                  ] as CFArray
+                  if let ledGrad = CGGradient(colorsSpace: cs, colors: ledColors, locations: [0, 0.35, 0.7, 1.0]) {
+                      ctx.setLineWidth(14)
+                      ctx.replacePathWithStrokedPath()
+                      ctx.saveGState()
+                      ctx.setAlpha(0.28)
+                      ctx.drawLinearGradient(ledGrad, start: startPt, end: endPt, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                      ctx.restoreGState()
+                  }
+                  ctx.restoreGState()
+
+                  ctx.saveGState()
+                  let sharpBorder = outerPath.cgPath.copy(strokingWithWidth: 4.5, lineCap: .round, lineJoin: .round, miterLimit: 2)
+                  ctx.addPath(sharpBorder)
+                  ctx.clip()
+                  if let ledGrad2 = CGGradient(colorsSpace: cs, colors: ledColors, locations: [0, 0.35, 0.7, 1.0]) {
+                      ctx.drawLinearGradient(ledGrad2, start: startPt, end: endPt, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                  }
+                  ctx.restoreGState()
+
+                  // Inner glass hairline
+                  let innerLine = UIBezierPath(roundedRect: rect.insetBy(dx: 14, dy: 14), cornerRadius: 23)
+                  UIColor.white.withAlphaComponent(0.16).setStroke()
+                  innerLine.lineWidth = 1.2
+                  innerLine.stroke()
 
                   switch state {
                   case .dualTaiXiu(let gameName, let normal, let md5):
-                      drawHeader(size: size, leftTitle: "\(gameName.uppercased()) · 2 BÀN", badgeText: "TRỰC TIẾP", tick: tick)
-                      let leftBox  = CGRect(x: 24, y: 92, width: 344, height: 256)
-                      let rightBox = CGRect(x: 392, y: 92, width: 344, height: 256)
-                      drawPredictionSubBox(rect: leftBox, label: "TÀI XỈU THƯỜNG", data: normal, headerColor: UIColor(red: 0.15, green: 0.39, blue: 0.92, alpha: 1))
-                      drawPredictionSubBox(rect: rightBox, label: "TÀI XỈU MD5", data: md5, headerColor: UIColor(red: 0.96, green: 0.62, blue: 0.04, alpha: 1))
+                      drawHeader(ctx: ctx, size: size, leftTitle: "\(gameName.uppercased()) · 2 BÀN", badgeText: "LIVE", tick: tick)
+                      let leftBox  = CGRect(x: 24, y: 94, width: 344, height: 260)
+                      let rightBox = CGRect(x: 392, y: 94, width: 344, height: 260)
+                      drawPredictionSubBox(
+                          ctx: ctx,
+                          rect: leftBox,
+                          label: "TÀI XỈU THƯỜNG",
+                          data: normal,
+                          neonColor: UIColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)
+                      )
+                      drawPredictionSubBox(
+                          ctx: ctx,
+                          rect: rightBox,
+                          label: "TÀI XỈU MD5",
+                          data: md5,
+                          neonColor: UIColor(red: 0.98, green: 0.75, blue: 0.14, alpha: 1.0)
+                      )
 
                   case .baccarat(let table):
-                      drawHeader(size: size, leftTitle: "BACCARAT · \(table.table_name.uppercased())", badgeText: "TRỰC TIẾP", tick: tick)
-                      let phienText = "Phiên \(table.phien)  ·  Ván #\(table.van)  ·  Đúng \(String(format: "%.1f", table.accuracy))%"
-                      drawCenteredText(phienText, in: CGRect(x: 24, y: 100, width: size.width - 48, height: 40), font: .boldSystemFont(ofSize: 24), color: UIColor(red: 0.80, green: 0.86, blue: 0.95, alpha: 1))
+                      drawHeader(ctx: ctx, size: size, leftTitle: "BACCARAT · \(table.table_name.uppercased())", badgeText: "LIVE", tick: tick)
+
+                      let infoPill = CGRect(x: 36, y: 98, width: size.width - 72, height: 42)
+                      let infoPath = UIBezierPath(roundedRect: infoPill, cornerRadius: 14)
+                      UIColor.white.withAlphaComponent(0.08).setFill()
+                      infoPath.fill()
+                      UIColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 0.35).setStroke()
+                      infoPath.lineWidth = 1.2
+                      infoPath.stroke()
+
+                      let phienText = "Phiên \(table.phien)   •   Ván #\(table.van)   •   Đúng \(String(format: "%.1f", table.accuracy))%"
+                      drawCenteredText(phienText, in: infoPill.offsetBy(dx: 0, dy: 8), font: .boldSystemFont(ofSize: 22), color: UIColor(red: 0.86, green: 0.93, blue: 1.0, alpha: 1))
 
                       let isPlayer = table.du_doan.lowercased().contains("player")
-                      let pillColor = isPlayer
-                          ? UIColor(red: 0.15, green: 0.39, blue: 0.92, alpha: 1)
-                          : UIColor(red: 0.90, green: 0.22, blue: 0.28, alpha: 1)
-                      let pillRect = CGRect(x: 42, y: 152, width: size.width - 84, height: 120)
-                      let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: 22)
-                      pillColor.setFill()
-                      pillPath.fill()
-                      UIColor.white.withAlphaComponent(0.28).setStroke()
-                      pillPath.lineWidth = 3
-                      pillPath.stroke()
+                      let c1 = isPlayer ? UIColor(red: 0.0, green: 0.65, blue: 1.0, alpha: 0.92) : UIColor(red: 0.98, green: 0.20, blue: 0.36, alpha: 0.92)
+                      let c2 = isPlayer ? UIColor(red: 0.23, green: 0.33, blue: 0.96, alpha: 0.92) : UIColor(red: 0.95, green: 0.45, blue: 0.09, alpha: 0.92)
+                      let pillRect = CGRect(x: 42, y: 156, width: size.width - 84, height: 118)
+                      drawGlassPill(ctx: ctx, rect: pillRect, radius: 24, topColor: c1, bottomColor: c2, glowColor: c1)
+                      drawCenteredText("\(table.du_doan.uppercased())   \(table.ti_le)", in: pillRect.offsetBy(dx: 0, dy: 28), font: .systemFont(ofSize: 48, weight: .black), color: .white)
 
-                      let mainLabel = "\(table.du_doan.uppercased())  \(table.ti_le)"
-                      drawCenteredText(mainLabel, in: pillRect.offsetBy(dx: 0, dy: 28), font: .systemFont(ofSize: 48, weight: .heavy), color: .white)
+                      let lotRect = CGRect(x: 42, y: 294, width: 280, height: 54)
+                      drawGlassPill(ctx: ctx, rect: lotRect, radius: 15, topColor: UIColor(red: 0.98, green: 0.78, blue: 0.16, alpha: 0.95), bottomColor: UIColor(red: 0.92, green: 0.56, blue: 0.05, alpha: 0.95), glowColor: UIColor(red: 0.98, green: 0.75, blue: 0.14, alpha: 0.7))
+                      drawCenteredText("Lót Hòa \(table.lot_hoa)%", in: lotRect.offsetBy(dx: 0, dy: 11), font: .systemFont(ofSize: 24, weight: .heavy), color: UIColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1))
 
-                      // Bottom badges: Lót Hòa + C17Tools
-                      let lotRect = CGRect(x: 42, y: 292, width: 280, height: 52)
-                      let lotPath = UIBezierPath(roundedRect: lotRect, cornerRadius: 14)
-                      UIColor(red: 0.96, green: 0.75, blue: 0.14, alpha: 1).setFill()
-                      lotPath.fill()
-                      drawCenteredText("Lót Hòa \(table.lot_hoa)%", in: lotRect.offsetBy(dx: 0, dy: 10), font: .systemFont(ofSize: 24, weight: .bold), color: UIColor(red: 0.08, green: 0.09, blue: 0.12, alpha: 1))
-
-                      drawCenteredText("C17Tools AI", in: CGRect(x: 340, y: 302, width: 378, height: 40), font: .systemFont(ofSize: 22, weight: .bold), color: UIColor(red: 0.58, green: 0.68, blue: 0.82, alpha: 1))
+                      drawCenteredText("C17Tools · Công Nghệ AI", in: CGRect(x: 340, y: 306, width: 378, height: 38), font: .systemFont(ofSize: 22, weight: .bold), color: UIColor(red: 0.62, green: 0.85, blue: 1.0, alpha: 0.9))
 
                   case .single(let title, let modeLabel, let phien, let duDoan, let tiLe, _):
-                      drawHeader(size: size, leftTitle: "\(title.uppercased()) · \(modeLabel.uppercased())", badgeText: "TRỰC TIẾP", tick: tick)
-                      drawCenteredText("Phiên \(phien)", in: CGRect(x: 24, y: 104, width: size.width - 48, height: 40), font: .boldSystemFont(ofSize: 28), color: UIColor(red: 0.82, green: 0.88, blue: 0.96, alpha: 1))
+                      drawHeader(ctx: ctx, size: size, leftTitle: "\(title.uppercased()) · \(modeLabel.uppercased())", badgeText: "LIVE", tick: tick)
+                      drawCenteredText("Phiên \(phien)", in: CGRect(x: 24, y: 102, width: size.width - 48, height: 40), font: .boldSystemFont(ofSize: 27), color: UIColor(red: 0.84, green: 0.92, blue: 1.0, alpha: 1))
 
-                      let isTai = duDoan.lowercased().contains("tài") || duDoan.lowercased().contains("tai") || duDoan.lowercased().contains("chẵn")
-                      let pillColor = isTai
-                          ? UIColor(red: 0.90, green: 0.22, blue: 0.28, alpha: 1)
-                          : UIColor(red: 0.15, green: 0.39, blue: 0.92, alpha: 1)
+                      let low = duDoan.lowercased()
+                      let isHot = low.contains("tài") || low.contains("tai") || low.contains("chẵn")
+                      let c1 = isHot ? UIColor(red: 0.99, green: 0.22, blue: 0.42, alpha: 0.92) : UIColor(red: 0.0, green: 0.72, blue: 1.0, alpha: 0.92)
+                      let c2 = isHot ? UIColor(red: 0.92, green: 0.35, blue: 0.08, alpha: 0.92) : UIColor(red: 0.22, green: 0.35, blue: 0.96, alpha: 0.92)
                       let pillRect = CGRect(x: 48, y: 158, width: size.width - 96, height: 126)
-                      let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: 24)
-                      pillColor.setFill()
-                      pillPath.fill()
-                      drawCenteredText("\(duDoan.uppercased())  ·  \(tiLe)", in: pillRect.offsetBy(dx: 0, dy: 30), font: .systemFont(ofSize: 48, weight: .heavy), color: .white)
+                      drawGlassPill(ctx: ctx, rect: pillRect, radius: 26, topColor: c1, bottomColor: c2, glowColor: c1)
+                      drawCenteredText("\(duDoan.uppercased())  ·  \(tiLe)", in: pillRect.offsetBy(dx: 0, dy: 31), font: .systemFont(ofSize: 48, weight: .black), color: .white)
 
-                      drawCenteredText("C17Tools · Công Nghệ AI", in: CGRect(x: 24, y: 306, width: size.width - 48, height: 36), font: .systemFont(ofSize: 22, weight: .semibold), color: UIColor(red: 0.60, green: 0.70, blue: 0.84, alpha: 1))
+                      drawCenteredText("C17Tools · Công Nghệ AI · Neon PiP", in: CGRect(x: 24, y: 308, width: size.width - 48, height: 36), font: .systemFont(ofSize: 21, weight: .semibold), color: UIColor(red: 0.62, green: 0.86, blue: 1.0, alpha: 0.88))
 
                   case .idle:
-                      drawHeader(size: size, leftTitle: "C17TOOLS AI", badgeText: "SẴN SÀNG", tick: tick)
-                      drawCenteredText("Đang đồng bộ dữ liệu...", in: CGRect(x: 24, y: 170, width: size.width - 48, height: 50), font: .boldSystemFont(ofSize: 32), color: .white)
+                      drawHeader(ctx: ctx, size: size, leftTitle: "C17TOOLS · CÔNG NGHỆ", badgeText: "READY", tick: tick)
+                      drawCenteredText("Đang đồng bộ tín hiệu AI...", in: CGRect(x: 24, y: 170, width: size.width - 48, height: 50), font: .boldSystemFont(ofSize: 32), color: .white)
                   }
               }
 
-              private func drawHeader(size: CGSize, leftTitle: String, badgeText: String, tick: Int) {
-                  let barRect = CGRect(x: 10, y: 10, width: size.width - 20, height: 68)
-                  let barPath = UIBezierPath(roundedRect: barRect, byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: 22, height: 22))
-                  UIColor(red: 0.11, green: 0.16, blue: 0.28, alpha: 1).setFill()
-                  barPath.fill()
-
-                  let titleAttr: [NSAttributedString.Key: Any] = [
-                      .font: UIFont.systemFont(ofSize: 26, weight: .heavy),
-                      .foregroundColor: UIColor(red: 0.98, green: 0.75, blue: 0.14, alpha: 1)
-                  ]
-                  (leftTitle as NSString).draw(in: CGRect(x: 28, y: 27, width: 490, height: 38), withAttributes: titleAttr)
-
-                  let badgeRect = CGRect(x: size.width - 206, y: 22, width: 176, height: 42)
-                  let badgePath = UIBezierPath(roundedRect: badgeRect, cornerRadius: 12)
-                  let greenAlpha: CGFloat = (tick % 2 == 0) ? 1.0 : 0.82
-                  UIColor(red: 0.06, green: 0.73, blue: 0.51, alpha: greenAlpha).setFill()
-                  badgePath.fill()
-                  drawCenteredText("● \(badgeText)", in: badgeRect.offsetBy(dx: 0, dy: 7), font: .systemFont(ofSize: 21, weight: .bold), color: .white)
+              private func drawRadialGlow(ctx: CGContext, center: CGPoint, radius: CGFloat, color: UIColor) {
+                  let cs = CGColorSpaceCreateDeviceRGB()
+                  let colors = [color.cgColor, color.withAlphaComponent(0).cgColor] as CFArray
+                  if let grad = CGGradient(colorsSpace: cs, colors: colors, locations: [0, 1]) {
+                      ctx.drawRadialGradient(grad, startCenter: center, startRadius: 4, endCenter: center, endRadius: radius, options: [])
+                  }
               }
 
-              private func drawPredictionSubBox(rect: CGRect, label: String, data: PredictionData, headerColor: UIColor) {
-                  let path = UIBezierPath(roundedRect: rect, cornerRadius: 20)
-                  UIColor(red: 0.10, green: 0.15, blue: 0.26, alpha: 1).setFill()
+              private func drawGlassPill(ctx: CGContext, rect: CGRect, radius: CGFloat, topColor: UIColor, bottomColor: UIColor, glowColor: UIColor) {
+                  let path = UIBezierPath(roundedRect: rect, cornerRadius: radius)
+                  ctx.saveGState()
+                  ctx.setShadow(offset: CGSize(width: 0, height: 4), blur: 18, color: glowColor.withAlphaComponent(0.55).cgColor)
+                  UIColor.clear.setFill()
                   path.fill()
-                  headerColor.withAlphaComponent(0.75).setStroke()
-                  path.lineWidth = 3
-                  path.stroke()
+                  ctx.restoreGState()
 
-                  // Top strip
+                  ctx.saveGState()
+                  path.addClip()
+                  let cs = CGColorSpaceCreateDeviceRGB()
+                  if let grad = CGGradient(colorsSpace: cs, colors: [topColor.cgColor, bottomColor.cgColor] as CFArray, locations: [0, 1]) {
+                      ctx.drawLinearGradient(grad, start: CGPoint(x: rect.minX, y: rect.minY), end: CGPoint(x: rect.maxX, y: rect.maxY), options: [])
+                  }
+                  // Specular glass sheen
+                  let sheenRect = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height * 0.45)
+                  if let sheen = CGGradient(colorsSpace: cs, colors: [UIColor.white.withAlphaComponent(0.28).cgColor, UIColor.clear.cgColor] as CFArray, locations: [0, 1]) {
+                      ctx.drawLinearGradient(sheen, start: CGPoint(x: sheenRect.midX, y: sheenRect.minY), end: CGPoint(x: sheenRect.midX, y: sheenRect.maxY), options: [])
+                  }
+                  ctx.restoreGState()
+
+                  UIColor.white.withAlphaComponent(0.45).setStroke()
+                  path.lineWidth = 2.0
+                  path.stroke()
+              }
+
+              private func drawHeader(ctx: CGContext, size: CGSize, leftTitle: String, badgeText: String, tick: Int) {
+                  let barRect = CGRect(x: 16, y: 16, width: size.width - 32, height: 64)
+                  let barPath = UIBezierPath(roundedRect: barRect, cornerRadius: 18)
+                  UIColor.white.withAlphaComponent(0.08).setFill()
+                  barPath.fill()
+                  UIColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 0.32).setStroke()
+                  barPath.lineWidth = 1.4
+                  barPath.stroke()
+
+                  // Tiny glowing C17 badge
+                  let iconRect = CGRect(x: 28, y: 26, width: 44, height: 44)
+                  drawGlassPill(ctx: ctx, rect: iconRect, radius: 12, topColor: UIColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 1), bottomColor: UIColor(red: 0.55, green: 0.28, blue: 0.95, alpha: 1), glowColor: UIColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 0.8))
+                  drawCenteredText("C17", in: iconRect.offsetBy(dx: 0, dy: 12), font: .systemFont(ofSize: 16, weight: .black), color: .white)
+
+                  let titleAttr: [NSAttributedString.Key: Any] = [
+                      .font: UIFont.systemFont(ofSize: 24, weight: .heavy),
+                      .foregroundColor: UIColor(red: 0.98, green: 0.88, blue: 0.42, alpha: 1)
+                  ]
+                  (leftTitle as NSString).draw(in: CGRect(x: 84, y: 33, width: 470, height: 34), withAttributes: titleAttr)
+
+                  let badgeRect = CGRect(x: size.width - 166, y: 27, width: 136, height: 42)
+                  let pulseAlpha: CGFloat = (tick % 2 == 0) ? 1.0 : 0.72
+                  drawGlassPill(ctx: ctx, rect: badgeRect, radius: 14, topColor: UIColor(red: 0.06, green: 0.85, blue: 0.55, alpha: pulseAlpha), bottomColor: UIColor(red: 0.02, green: 0.62, blue: 0.42, alpha: pulseAlpha), glowColor: UIColor(red: 0.06, green: 0.85, blue: 0.55, alpha: 0.8))
+                  drawCenteredText("● \(badgeText)", in: badgeRect.offsetBy(dx: 0, dy: 8), font: .systemFont(ofSize: 20, weight: .heavy), color: .white)
+              }
+
+              private func drawPredictionSubBox(ctx: CGContext, rect: CGRect, label: String, data: PredictionData, neonColor: UIColor) {
+                  let path = UIBezierPath(roundedRect: rect, cornerRadius: 22)
+                  UIColor(red: 0.05, green: 0.09, blue: 0.22, alpha: 0.78).setFill()
+                  path.fill()
+
+                  ctx.saveGState()
+                  ctx.setShadow(offset: .zero, blur: 12, color: neonColor.withAlphaComponent(0.45).cgColor)
+                  neonColor.withAlphaComponent(0.88).setStroke()
+                  path.lineWidth = 2.6
+                  path.stroke()
+                  ctx.restoreGState()
+
+                  // Translucent header strip
                   let topRect = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: 48)
-                  let topPath = UIBezierPath(roundedRect: topRect, byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: 18, height: 18))
-                  headerColor.setFill()
+                  let topPath = UIBezierPath(roundedRect: topRect, byRoundingCorners: [.topLeft, .topRight], cornerRadii: CGSize(width: 20, height: 20))
+                  neonColor.withAlphaComponent(0.24).setFill()
                   topPath.fill()
-                  drawCenteredText(label, in: topRect.offsetBy(dx: 0, dy: 10), font: .systemFont(ofSize: 22, weight: .heavy), color: .white)
+                  drawCenteredText(label, in: topRect.offsetBy(dx: 0, dy: 11), font: .systemFont(ofSize: 21, weight: .heavy), color: neonColor)
 
                   // Phien
-                  drawCenteredText("Phiên \(data.phien)", in: CGRect(x: rect.minX + 12, y: rect.minY + 62, width: rect.width - 24, height: 34), font: .systemFont(ofSize: 22, weight: .bold), color: UIColor(red: 0.78, green: 0.85, blue: 0.94, alpha: 1))
+                  drawCenteredText("Phiên \(data.phien)", in: CGRect(x: rect.minX + 12, y: rect.minY + 62, width: rect.width - 24, height: 32), font: .boldSystemFont(ofSize: 22), color: UIColor(red: 0.82, green: 0.90, blue: 1.0, alpha: 1))
 
-                  // Big Prediction Pill
+                  // Big Glass Prediction Pill
                   let isTai = data.du_doan.lowercased().contains("tài") || data.du_doan.lowercased().contains("tai")
-                  let pillBg = isTai
-                      ? UIColor(red: 0.90, green: 0.22, blue: 0.28, alpha: 1)
-                      : UIColor(red: 0.15, green: 0.39, blue: 0.92, alpha: 1)
-                  let pillRect = CGRect(x: rect.minX + 20, y: rect.minY + 106, width: rect.width - 40, height: 84)
-                  let pillPath = UIBezierPath(roundedRect: pillRect, cornerRadius: 16)
-                  pillBg.setFill()
-                  pillPath.fill()
-                  drawCenteredText(data.du_doan.uppercased(), in: pillRect.offsetBy(dx: 0, dy: 16), font: .systemFont(ofSize: 42, weight: .heavy), color: .white)
+                  let c1 = isTai ? UIColor(red: 0.99, green: 0.22, blue: 0.42, alpha: 0.95) : UIColor(red: 0.0, green: 0.72, blue: 1.0, alpha: 0.95)
+                  let c2 = isTai ? UIColor(red: 0.90, green: 0.32, blue: 0.08, alpha: 0.95) : UIColor(red: 0.22, green: 0.35, blue: 0.96, alpha: 0.95)
+                  let pillRect = CGRect(x: rect.minX + 20, y: rect.minY + 106, width: rect.width - 40, height: 86)
+                  drawGlassPill(ctx: ctx, rect: pillRect, radius: 18, topColor: c1, bottomColor: c2, glowColor: c1)
+                  drawCenteredText(data.du_doan.uppercased(), in: pillRect.offsetBy(dx: 0, dy: 17), font: .systemFont(ofSize: 42, weight: .black), color: .white)
 
                   // Confidence
-                  drawCenteredText("Tỉ lệ: \(data.ti_le)", in: CGRect(x: rect.minX + 12, y: rect.minY + 204, width: rect.width - 24, height: 36), font: .systemFont(ofSize: 25, weight: .bold), color: UIColor(red: 0.98, green: 0.75, blue: 0.14, alpha: 1))
+                  drawCenteredText("Tỉ lệ chuẩn: \(data.ti_le)", in: CGRect(x: rect.minX + 12, y: rect.minY + 208, width: rect.width - 24, height: 36), font: .systemFont(ofSize: 24, weight: .heavy), color: UIColor(red: 0.98, green: 0.82, blue: 0.28, alpha: 1))
               }
 
               private func drawCenteredText(_ text: String, in rect: CGRect, font: UIFont, color: UIColor) {
@@ -958,7 +1330,7 @@ jobs:
                       Circle()
                           .fill(
                               RadialGradient(
-                                  colors: [zone.accent.opacity(0.35), C17Theme.surfaceHigh],
+                                  colors: [zone.accent.opacity(0.38), C17Theme.surfaceHigh.opacity(0.9)],
                                   center: .center,
                                   startRadius: 4,
                                   endRadius: size * 0.6
@@ -971,6 +1343,7 @@ jobs:
                                       lineWidth: 2
                                   )
                           )
+                          .shadow(color: zone.accent.opacity(0.35), radius: 8)
 
                       Canvas { ctx, sz in
                           drawBot(ctx: ctx, sz: sz, accent: zone.accent, secondary: zone.secondaryAccent)
@@ -984,10 +1357,9 @@ jobs:
                   let w = sz.width
                   let h = sz.height
                   let head = CGRect(x: w * 0.18, y: h * 0.24, width: w * 0.64, height: h * 0.56)
-                  ctx.fill(Path(roundedRect: head, cornerRadius: w * 0.18), with: .color(Color(hex: "#0F172A")))
+                  ctx.fill(Path(roundedRect: head, cornerRadius: w * 0.18), with: .color(Color(hex: "#0A1026")))
                   ctx.stroke(Path(roundedRect: head, cornerRadius: w * 0.18), with: .color(accent), lineWidth: 2)
 
-                  // Antenna / ears
                   var leftEar = Path()
                   leftEar.move(to: CGPoint(x: w * 0.24, y: h * 0.26))
                   leftEar.addLine(to: CGPoint(x: w * 0.14, y: h * 0.06))
@@ -1002,9 +1374,8 @@ jobs:
                   rightEar.closeSubpath()
                   ctx.fill(rightEar, with: .color(secondary))
 
-                  // Visor & Eyes
                   let visor = CGRect(x: w * 0.26, y: h * 0.38, width: w * 0.48, height: h * 0.22)
-                  ctx.fill(Path(roundedRect: visor, cornerRadius: w * 0.08), with: .color(Color.black.opacity(0.85)))
+                  ctx.fill(Path(roundedRect: visor, cornerRadius: w * 0.08), with: .color(Color.black.opacity(0.88)))
                   let eyeL = CGRect(x: w * 0.34, y: h * 0.44, width: w * 0.11, height: h * 0.10)
                   let eyeR = CGRect(x: w * 0.55, y: h * 0.44, width: w * 0.11, height: h * 0.10)
                   ctx.fill(Path(ellipseIn: eyeL), with: .color(accent))
@@ -1037,6 +1408,7 @@ jobs:
               @Published var games: [GameItem] = []
               @Published var bcrTables: [BaccaratTable] = []
               @Published var isLoadingBcr = false
+              @Published var maintenanceAlertGame: GameItem? = nil
 
               // Active tool / PiP state
               @Published var activeGame: GameItem? = nil
@@ -1046,7 +1418,7 @@ jobs:
               @Published var activeBcrTable: BaccaratTable? = nil
               @Published var isToolRunning = false
               @Published var showFloatingHUD = true
-              @Published var hudOpacity: Double = 0.94
+              @Published var hudOpacity: Double = 0.90
               @Published var hudScale: Double = 1.0
 
               private var pollTask: Task<Void, Never>? = nil
@@ -1110,7 +1482,6 @@ jobs:
                       ])
                       handleAuthResponse(res, fallbackKey: keyCode)
                   } catch {
-                      // Network hiccup: keep saved key so user can retry without losing session
                       showBanner("Không thể kết nối máy chủ, thử lại sau", isError: true)
                   }
               }
@@ -1210,6 +1581,13 @@ jobs:
               }
 
               func startTool(for game: GameItem, mode: String, launchPiP: Bool = false) {
+                  // Strict maintenance lock
+                  if game.isMaintenance {
+                      maintenanceAlertGame = game
+                      showBanner("\(game.cleanDisplayName) đang bảo trì, chưa thể truy cập", isError: true)
+                      return
+                  }
+
                   activeGame = game
                   activeMode = mode
                   activeBcrTable = nil
@@ -1223,10 +1601,10 @@ jobs:
                       var didStartPiP = false
                       while !Task.isCancelled && self.isToolRunning {
                           await self.fetchPrediction(for: game, mode: self.activeMode)
-                          if launchPiP && !didStartPiP {
+                          if launchPiP && !didStartPiP && self.isToolRunning {
                               didStartPiP = true
                               self.pushCurrentGameToPiP(startNow: true)
-                          } else if C17PiPManager.shared.isActive {
+                          } else if C17PiPManager.shared.isActive && self.isToolRunning {
                               self.pushCurrentGameToPiP(startNow: false)
                           }
                           try? await Task.sleep(nanoseconds: 3_000_000_000)
@@ -1251,13 +1629,13 @@ jobs:
               }
 
               func pushCurrentGameToPiP(startNow: Bool) {
-                  guard let game = activeGame else { return }
+                  guard let game = activeGame, !game.isMaintenance else { return }
                   let pipState: PiPDisplayState
                   if game.resolvedZone == .taixiu, let dual = dualPrediction {
                       pipState = .dualTaiXiu(gameName: game.cleanDisplayName, normal: dual.normal, md5: dual.md5)
                   } else if let p = singlePrediction {
                       let mLabel = activeMode == "md5" ? "MD5" : "Thường"
-                      pipState = .single(title: game.cleanDisplayName, modeLabel: mLabel, phien: p.phien, duDoan: p.du_doan, tiLe: p.ti_le, accentHex: "#2563EB")
+                      pipState = .single(title: game.cleanDisplayName, modeLabel: mLabel, phien: p.phien, duDoan: p.du_doan, tiLe: p.ti_le, accentHex: "#00E5FF")
                   } else {
                       pipState = .idle
                   }
@@ -1282,8 +1660,15 @@ jobs:
                       ])
                       if let ok = res["ok"] as? Bool, !ok {
                           let code = res["code"] as? String ?? ""
+                          let msg  = res["message"] as? String ?? "Không thể lấy dự đoán"
+                          if code == "GAME_MAINTENANCE" {
+                              stopTool()
+                              showBanner(msg, isError: true)
+                              await refreshGames()
+                              return
+                          }
                           if ["KEY_EXPIRED", "KEY_REVOKED", "MULTI_IP_BLOCKED", "DEVICE_LIMIT"].contains(code) {
-                              forceLogout(reason: res["message"] as? String ?? "Key hết hạn")
+                              forceLogout(reason: msg)
                           }
                           return
                       }
@@ -1373,11 +1758,21 @@ jobs:
                   if d > 0 { return "\(d) ngày \(h)g \(m)p" }
                   return String(format: "%02d:%02d:%02d", h, m, s)
               }
+
+              var maskedKey: String {
+                  let k = keyCode
+                  guard k.count > 8 else { return k }
+                  return "\(k.prefix(4))••••••\(k.suffix(4))"
+              }
+
+              var maintenanceCount: Int {
+                  games.filter { $0.isMaintenance }.count
+              }
           }
           EOF
 
           # =====================================================
-          # 7. BaccaratTablesView.swift (Full 37 Tables + Big Road Grid)
+          # 7. BaccaratTablesView.swift (37 Tables + Neon Big Road)
           # =====================================================
           cat << 'EOF' > C17ToolsApp/Sources/BaccaratTablesView.swift
           import SwiftUI
@@ -1427,7 +1822,7 @@ jobs:
                           if app.isLoadingBcr && app.bcrTables.isEmpty {
                               Spacer()
                               ProgressView("Đang tải 37 bàn Baccarat Live...")
-                                  .tint(C17Theme.gold)
+                                  .tint(C17Theme.neonCyan)
                                   .foregroundColor(C17Theme.textPrimary)
                               Spacer()
                           } else {
@@ -1443,7 +1838,7 @@ jobs:
                                               },
                                               onPiP: {
                                                   app.startBaccaratPiP(table: table)
-                                                  app.showBanner("Đã bật PiP cho \(table.table_name)")
+                                                  app.showBanner("Đã bật PiP Neon cho \(table.table_name)")
                                               }
                                           )
                                       }
@@ -1478,9 +1873,10 @@ jobs:
                           Image(systemName: "chevron.left")
                               .font(.system(size: 17, weight: .bold))
                               .foregroundColor(.white)
-                              .frame(width: 38, height: 38)
-                              .background(C17Theme.surfaceHigh)
+                              .frame(width: 40, height: 40)
+                              .background(C17Theme.surfaceHigh.opacity(0.8))
                               .clipShape(Circle())
+                              .overlay(Circle().stroke(C17Theme.neonCyan.opacity(0.4), lineWidth: 1))
                       }
                       VStack(alignment: .leading, spacing: 2) {
                           Text(game.cleanDisplayName)
@@ -1488,7 +1884,7 @@ jobs:
                               .foregroundColor(C17Theme.textPrimary)
                           HStack(spacing: 6) {
                               LivePulseDot(color: C17Theme.emerald)
-                              Text("\(app.bcrTables.count) bàn đang hoạt động · Cập nhật 3.5s")
+                              Text("\(app.bcrTables.count) bàn Live · Đồng bộ 3.5s")
                                   .font(.system(size: 12, weight: .medium))
                                   .foregroundColor(C17Theme.textMuted)
                           }
@@ -1501,9 +1897,10 @@ jobs:
                           Image(systemName: "arrow.clockwise")
                               .font(.system(size: 16, weight: .bold))
                               .foregroundColor(C17Theme.goldLight)
-                              .frame(width: 38, height: 38)
-                              .background(C17Theme.surfaceHigh)
+                              .frame(width: 40, height: 40)
+                              .background(C17Theme.surfaceHigh.opacity(0.8))
                               .clipShape(Circle())
+                              .overlay(Circle().stroke(C17Theme.goldLight.opacity(0.45), lineWidth: 1))
                       }
                   }
                   .padding(.horizontal, 16)
@@ -1514,16 +1911,16 @@ jobs:
                   VStack(spacing: 10) {
                       HStack(spacing: 8) {
                           Image(systemName: "magnifyingglass")
-                              .foregroundColor(C17Theme.textMuted)
+                              .foregroundColor(C17Theme.neonCyan)
                           TextField("Tìm bàn (VD: 15, C09...)", text: $searchText)
                               .foregroundColor(.white)
                               .font(.system(size: 14))
                       }
-                      .padding(.horizontal, 12)
+                      .padding(.horizontal, 14)
                       .padding(.vertical, 10)
-                      .background(C17Theme.surface)
-                      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                      .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.border, lineWidth: 1))
+                      .background(C17Theme.glassFill.opacity(0.65))
+                      .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                      .overlay(RoundedRectangle(cornerRadius: 14).stroke(C17Theme.neonCyan.opacity(0.28), lineWidth: 1))
                       .padding(.horizontal, 14)
 
                       ScrollView(.horizontal, showsIndicators: false) {
@@ -1536,12 +1933,16 @@ jobs:
                                   } label: {
                                       Text(f.rawValue)
                                           .font(.system(size: 12, weight: .bold))
-                                          .foregroundColor(active ? .white : C17Theme.textMuted)
-                                          .padding(.horizontal, 12)
+                                          .foregroundColor(active ? .black : C17Theme.textMuted)
+                                          .padding(.horizontal, 13)
                                           .padding(.vertical, 7)
-                                          .background(active ? C17Theme.royalBlue : C17Theme.surface)
+                                          .background(
+                                              active
+                                              ? AnyShapeStyle(LinearGradient(colors: [C17Theme.neonCyan, C17Theme.skyBlue], startPoint: .leading, endPoint: .trailing))
+                                              : AnyShapeStyle(C17Theme.glassFill.opacity(0.7))
+                                          )
                                           .clipShape(Capsule())
-                                          .overlay(Capsule().stroke(active ? C17Theme.skyBlue.opacity(0.6) : C17Theme.border, lineWidth: 1))
+                                          .overlay(Capsule().stroke(active ? Color.white.opacity(0.5) : C17Theme.border, lineWidth: 1))
                                   }
                               }
                           }
@@ -1559,9 +1960,12 @@ jobs:
               private var isPlayer: Bool { table.du_doan.lowercased().contains("player") }
 
               var body: some View {
-                  LuxuryCard(accent: table.isVIP ? C17Theme.gold : C17Theme.royalBlue, radius: 18) {
-                      VStack(spacing: 10) {
-                          // Header
+                  LuxuryCard(
+                      accent: table.isVIP ? C17Theme.goldLight : C17Theme.neonCyan,
+                      secondary: table.isVIP ? C17Theme.crimson : C17Theme.neonIndigo,
+                      radius: 20
+                  ) {
+                      VStack(spacing: 11) {
                           HStack {
                               HStack(spacing: 8) {
                                   Text(table.table_name)
@@ -1570,9 +1974,13 @@ jobs:
                                   Text(table.isVIP ? "VIP" : "THƯỜNG")
                                       .font(.system(size: 10, weight: .heavy))
                                       .foregroundColor(table.isVIP ? .black : .white)
-                                      .padding(.horizontal, 7)
+                                      .padding(.horizontal, 8)
                                       .padding(.vertical, 3)
-                                      .background(table.isVIP ? C17Theme.goldLight : C17Theme.royalBlue)
+                                      .background(
+                                          table.isVIP
+                                          ? AnyShapeStyle(LinearGradient(colors: [C17Theme.goldLight, C17Theme.gold], startPoint: .leading, endPoint: .trailing))
+                                          : AnyShapeStyle(LinearGradient(colors: [C17Theme.neonCyan, C17Theme.royalBlue], startPoint: .leading, endPoint: .trailing))
+                                      )
                                       .clipShape(Capsule())
                               }
                               Spacer()
@@ -1584,31 +1992,28 @@ jobs:
                               }
                           }
 
-                          // Big Road 6-Row Grid
                           BigRoadGridView(road: table.road)
                               .frame(height: 114)
-                              .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                              .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.14), lineWidth: 1))
+                              .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                              .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.neonCyan.opacity(0.22), lineWidth: 1))
 
-                          // Bead Counts + Hand #
                           HStack(spacing: 12) {
-                              beadCount(letter: "P", label: "Player (\(table.p_count))", color: C17Theme.royalBlue)
+                              beadCount(letter: "P", label: "Player (\(table.p_count))", color: C17Theme.skyBlue)
                               beadCount(letter: "B", label: "Banker (\(table.b_count))", color: C17Theme.crimson)
                               beadCount(letter: "H", label: "Hòa (\(table.h_count))", color: C17Theme.emerald)
                               Spacer()
                               Text("Ván #\(table.van)")
-                                  .font(.system(size: 12, weight: .bold))
+                                  .font(.system(size: 12, weight: .bold, design: .monospaced))
                                   .foregroundColor(C17Theme.textMuted)
                           }
 
                           Divider().background(Color.white.opacity(0.12))
 
-                          // Accuracy + Progress Bars + Signal Badges
                           HStack(alignment: .center, spacing: 12) {
                               VStack(spacing: 3) {
                                   Text(String(format: "%.1f%%", table.accuracy))
-                                      .font(.system(size: 24, weight: .heavy, design: .rounded))
-                                      .foregroundColor(.white)
+                                      .font(.system(size: 24, weight: .black, design: .rounded))
+                                      .foregroundStyle(LinearGradient(colors: [C17Theme.neonCyan, .white], startPoint: .top, endPoint: .bottom))
                                   Text("Tỷ lệ đúng")
                                       .font(.system(size: 11, weight: .medium))
                                       .foregroundColor(C17Theme.textMuted)
@@ -1625,10 +2030,9 @@ jobs:
                                   statBar(label: "Hòa", value: table.tie, total: table.total_checked, color: C17Theme.goldLight)
 
                                   HStack(spacing: 6) {
-                                      Text("\(table.total_checked) tín hiệu đối soát")
+                                      Text("\(table.total_checked) tín hiệu")
                                           .font(.system(size: 10, weight: .medium))
                                           .foregroundColor(C17Theme.textMuted)
-                                          .lineLimit(1)
                                       Spacer()
                                       Text("Lót Hòa \(table.lot_hoa)%")
                                           .font(.system(size: 10, weight: .heavy))
@@ -1646,13 +2050,16 @@ jobs:
                                           .foregroundColor(.white)
                                           .padding(.horizontal, 10)
                                           .padding(.vertical, 5)
-                                          .background(isPlayer ? C17Theme.royalBlue : C17Theme.crimson)
-                                          .clipShape(RoundedRectangle(cornerRadius: 7))
+                                          .background(
+                                              isPlayer
+                                              ? LinearGradient(colors: [C17Theme.neonCyan, C17Theme.royalBlue], startPoint: .leading, endPoint: .trailing)
+                                              : LinearGradient(colors: [C17Theme.crimson, C17Theme.amberWarn], startPoint: .leading, endPoint: .trailing)
+                                          )
+                                          .clipShape(RoundedRectangle(cornerRadius: 8))
                                   }
                               }
                           }
 
-                          // Action Footer: Vào bàn + PiP
                           HStack(spacing: 10) {
                               Button(action: onEnter) {
                                   HStack(spacing: 6) {
@@ -1663,12 +2070,14 @@ jobs:
                                   }
                                   .foregroundColor(.white)
                                   .frame(maxWidth: .infinity)
-                                  .padding(.vertical, 11)
+                                  .padding(.vertical, 12)
                                   .background(
-                                      LinearGradient(colors: [C17Theme.royalBlue, Color(hex: "#1D4ED8")], startPoint: .leading, endPoint: .trailing)
+                                      LinearGradient(colors: [C17Theme.royalBlue, C17Theme.neonIndigo], startPoint: .leading, endPoint: .trailing)
                                   )
-                                  .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                  .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                  .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.25), lineWidth: 1))
                               }
+                              .buttonStyle(NeonGlowButtonStyle())
 
                               Button(action: onPiP) {
                                   HStack(spacing: 5) {
@@ -1679,15 +2088,17 @@ jobs:
                                   }
                                   .foregroundColor(.black)
                                   .padding(.horizontal, 18)
-                                  .padding(.vertical, 11)
+                                  .padding(.vertical, 12)
                                   .background(
                                       LinearGradient(colors: [C17Theme.goldLight, C17Theme.gold], startPoint: .top, endPoint: .bottom)
                                   )
-                                  .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                                  .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                  .shadow(color: C17Theme.gold.opacity(0.4), radius: 6)
                               }
+                              .buttonStyle(NeonGlowButtonStyle())
                           }
                       }
-                      .padding(13)
+                      .padding(14)
                   }
               }
 
@@ -1716,6 +2127,7 @@ jobs:
                           ZStack(alignment: .leading) {
                               Capsule().fill(Color.white.opacity(0.12))
                               Capsule().fill(color).frame(width: max(4, geo.size.width * ratio))
+                                  .shadow(color: color.opacity(0.5), radius: 3)
                           }
                       }
                       .frame(height: 7)
@@ -1736,14 +2148,13 @@ jobs:
                   Canvas { ctx, size in
                       drawGrid(ctx: ctx, size: size)
                   }
-                  .background(Color(hex: "#0B1221"))
+                  .background(Color(hex: "#060B1A").opacity(0.85))
               }
 
               private func drawGrid(ctx: GraphicsContext, size: CGSize) {
                   let cellW = size.width / CGFloat(cols)
                   let cellH = size.height / CGFloat(rows)
 
-                  // Subtle grid lines
                   var grid = Path()
                   for c in 0...cols {
                       let x = CGFloat(c) * cellW
@@ -1757,7 +2168,6 @@ jobs:
                   }
                   ctx.stroke(grid, with: .color(Color.white.opacity(0.08)), lineWidth: 0.7)
 
-                  // Compute Big Road columns
                   var columns: [[String]] = []
                   var lastMain: String = ""
                   for token in road {
@@ -1780,14 +2190,14 @@ jobs:
                       for (ri, tk) in colItems.prefix(rows).enumerated() {
                           let cx = (CGFloat(ci) + 0.5) * cellW
                           let cy = (CGFloat(ri) + 0.5) * cellH
-                          let rad = min(cellW, cellH) * 0.36
+                          let rad = min(cellW, cellH) * 0.37
                           let circleRect = CGRect(x: cx - rad, y: cy - rad, width: rad * 2, height: rad * 2)
 
-                          let color: Color = (tk == "P") ? C17Theme.royalBlue : (tk == "B" ? C17Theme.crimson : C17Theme.emerald)
+                          let color: Color = (tk == "P") ? C17Theme.skyBlue : (tk == "B" ? C17Theme.crimson : C17Theme.emerald)
                           let isLast = (ci == visibleCols.count - 1 && ri == min(colItems.count, rows) - 1)
 
                           ctx.fill(Path(ellipseIn: circleRect), with: .color(color.opacity(isLast ? 1.0 : 0.25)))
-                          ctx.stroke(Path(ellipseIn: circleRect), with: .color(isLast ? .white : color), lineWidth: isLast ? 2.0 : 1.5)
+                          ctx.stroke(Path(ellipseIn: circleRect), with: .color(isLast ? .white : color), lineWidth: isLast ? 2.0 : 1.4)
 
                           let text = Text(tk).font(.system(size: rad * 1.15, weight: .heavy)).foregroundColor(isLast ? .white : color)
                           ctx.draw(text, at: CGPoint(x: cx, y: cy))
@@ -1798,7 +2208,7 @@ jobs:
           EOF
 
           # =====================================================
-          # 8. Views.swift (Login, Home, GameControlSheet, WebView, Guide, Settings)
+          # 8. Views.swift (3D Glass LED UI, Maintenance Lock, Pro Settings)
           # =====================================================
           cat << 'EOF' > C17ToolsApp/Sources/Views.swift
           import SwiftUI
@@ -1816,17 +2226,22 @@ jobs:
                       }
                       if let banner = app.statusBanner {
                           HStack(spacing: 8) {
-                              Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                              Image(systemName: banner.isError ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
                               Text(banner.text)
                                   .font(.system(size: 13, weight: .bold))
                                   .lineLimit(2)
                           }
                           .foregroundColor(.white)
-                          .padding(.horizontal, 16)
+                          .padding(.horizontal, 18)
                           .padding(.vertical, 11)
-                          .background(banner.isError ? C17Theme.crimson : C17Theme.emerald)
+                          .background(
+                              banner.isError
+                              ? LinearGradient(colors: [C17Theme.crimson, Color(hex: "#B91C1C")], startPoint: .leading, endPoint: .trailing)
+                              : LinearGradient(colors: [C17Theme.emerald, Color(hex: "#047857")], startPoint: .leading, endPoint: .trailing)
+                          )
                           .clipShape(Capsule())
-                          .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                          .overlay(Capsule().stroke(Color.white.opacity(0.35), lineWidth: 1))
+                          .shadow(color: (banner.isError ? C17Theme.crimson : C17Theme.emerald).opacity(0.55), radius: 12, y: 4)
                           .padding(.top, 10)
                           .padding(.horizontal, 16)
                           .transition(.move(edge: .top).combined(with: .opacity))
@@ -1834,109 +2249,177 @@ jobs:
                       }
                   }
                   .animation(.spring(response: 0.35, dampingFraction: 0.8), value: app.statusBanner?.text)
+                  .sheet(item: $app.maintenanceAlertGame) { g in
+                      MaintenanceAlertSheet(game: g) {
+                          Task { await app.refreshGames() }
+                      }
+                  }
               }
           }
 
+          // MARK: - 3D Neon Glass Key Login View
           struct LoginView: View {
               @EnvironmentObject var app: AppState
               @State private var keyInput = ""
+              @State private var hideKey = false
 
               var body: some View {
                   ZStack {
                       C17Theme.pageBackground
-                      ScrollView {
+                      ScrollView(showsIndicators: false) {
                           VStack(spacing: 22) {
-                              Spacer().frame(height: 36)
+                              Spacer().frame(height: 28)
 
-                              ZStack {
-                                  Circle()
-                                      .fill(C17Theme.royalBlue.opacity(0.22))
-                                      .frame(width: 96, height: 96)
-                                      .overlay(Circle().stroke(LinearGradient(colors: [C17Theme.skyBlue, C17Theme.goldLight], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2.2))
-                                  Image(systemName: "cpu.fill")
-                                      .font(.system(size: 40, weight: .bold))
-                                      .foregroundStyle(LinearGradient(colors: [C17Theme.skyBlue, C17Theme.goldLight], startPoint: .top, endPoint: .bottom))
-                              }
+                              C17BrandLogo(size: 108, showHalo: true)
 
                               VStack(spacing: 6) {
                                   Text("C17Tools - Công Nghệ")
-                                      .font(.system(size: 28, weight: .heavy, design: .rounded))
-                                      .foregroundColor(.white)
-                                  Text("AI MOD ENGINE · LIVE PIP · v6.0")
-                                      .font(.system(size: 12, weight: .bold, design: .monospaced))
-                                      .foregroundColor(C17Theme.skyBlue)
+                                      .font(.system(size: 29, weight: .black, design: .rounded))
+                                      .foregroundStyle(
+                                          LinearGradient(
+                                              colors: [.white, C17Theme.neonCyan, C17Theme.goldLight],
+                                              startPoint: .leading,
+                                              endPoint: .trailing
+                                          )
+                                      )
+                                      .shadow(color: C17Theme.neonCyan.opacity(0.4), radius: 10)
+
+                                  HStack(spacing: 8) {
+                                      Text("3D AI ENGINE")
+                                      Text("•")
+                                      Text("NEON PIP")
+                                      Text("•")
+                                      Text("v6.0")
+                                  }
+                                  .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                                  .foregroundColor(C17Theme.neonCyan)
+                                  .padding(.horizontal, 14)
+                                  .padding(.vertical, 5)
+                                  .background(C17Theme.neonCyan.opacity(0.10))
+                                  .clipShape(Capsule())
+                                  .overlay(Capsule().stroke(C17Theme.neonCyan.opacity(0.35), lineWidth: 1))
                               }
 
-                              LuxuryCard(accent: C17Theme.royalBlue, radius: 22) {
+                              LuxuryCard(accent: C17Theme.neonCyan, secondary: C17Theme.neonViolet, radius: 24, animateLED: true) {
                                   VStack(spacing: 16) {
                                       HStack {
                                           Label("KÍCH HOẠT BẢN QUYỀN KEY", systemImage: "key.fill")
                                               .font(.system(size: 13, weight: .heavy))
                                               .foregroundColor(.white)
                                           Spacer()
-                                          Text("AES-256")
-                                              .font(.system(size: 10, weight: .heavy, design: .monospaced))
-                                              .foregroundColor(C17Theme.emerald)
-                                              .padding(.horizontal, 8)
-                                              .padding(.vertical, 4)
-                                              .background(C17Theme.emerald.opacity(0.15))
-                                              .clipShape(Capsule())
+                                          HStack(spacing: 4) {
+                                              LivePulseDot(color: C17Theme.emerald)
+                                              Text("AES-256")
+                                                  .font(.system(size: 10, weight: .heavy, design: .monospaced))
+                                                  .foregroundColor(C17Theme.emerald)
+                                          }
+                                          .padding(.horizontal, 8)
+                                          .padding(.vertical, 4)
+                                          .background(C17Theme.emerald.opacity(0.14))
+                                          .clipShape(Capsule())
                                       }
 
                                       HStack(spacing: 10) {
                                           Image(systemName: "lock.shield.fill")
-                                              .foregroundColor(C17Theme.skyBlue)
-                                          TextField("Nhập mã Key C17Tools...", text: $keyInput)
-                                              .foregroundColor(.white)
-                                              .textInputAutocapitalization(.never)
-                                              .autocorrectionDisabled(true)
-                                              .font(.system(size: 14, weight: .semibold, design: .monospaced))
+                                              .font(.system(size: 16))
+                                              .foregroundColor(C17Theme.neonCyan)
+
+                                          Group {
+                                              if hideKey {
+                                                  SecureField("Nhập mã Key C17Tools...", text: $keyInput)
+                                              } else {
+                                                  TextField("Nhập mã Key C17Tools...", text: $keyInput)
+                                              }
+                                          }
+                                          .foregroundColor(.white)
+                                          .textInputAutocapitalization(.never)
+                                          .autocorrectionDisabled(true)
+                                          .font(.system(size: 14, weight: .semibold, design: .monospaced))
+
+                                          if !keyInput.isEmpty {
+                                              Button {
+                                                  SoundFX.click()
+                                                  keyInput = ""
+                                              } label: {
+                                                  Image(systemName: "xmark.circle.fill")
+                                                      .foregroundColor(C17Theme.textMuted)
+                                              }
+                                          }
+
+                                          Button {
+                                              SoundFX.click()
+                                              hideKey.toggle()
+                                          } label: {
+                                              Image(systemName: hideKey ? "eye.slash.fill" : "eye.fill")
+                                                  .font(.system(size: 13))
+                                                  .foregroundColor(C17Theme.skyBlue)
+                                          }
+
                                           Button("DÁN") {
                                               SoundFX.click()
                                               if let clip = UIPasteboard.general.string {
                                                   keyInput = clip.trimmingCharacters(in: .whitespacesAndNewlines)
                                               }
                                           }
-                                          .font(.system(size: 12, weight: .heavy))
+                                          .font(.system(size: 11, weight: .black))
                                           .foregroundColor(.black)
-                                          .padding(.horizontal, 12)
+                                          .padding(.horizontal, 11)
                                           .padding(.vertical, 7)
-                                          .background(C17Theme.goldLight)
-                                          .clipShape(RoundedRectangle(cornerRadius: 8))
+                                          .background(
+                                              LinearGradient(colors: [C17Theme.goldLight, C17Theme.gold], startPoint: .top, endPoint: .bottom)
+                                          )
+                                          .clipShape(RoundedRectangle(cornerRadius: 9))
                                       }
-                                      .padding(12)
-                                      .background(C17Theme.bgTop.opacity(0.85))
-                                      .clipShape(RoundedRectangle(cornerRadius: 14))
-                                      .overlay(RoundedRectangle(cornerRadius: 14).stroke(C17Theme.border, lineWidth: 1))
+                                      .padding(13)
+                                      .background(C17Theme.bgDeep.opacity(0.78))
+                                      .clipShape(RoundedRectangle(cornerRadius: 15))
+                                      .overlay(RoundedRectangle(cornerRadius: 15).stroke(C17Theme.neonCyan.opacity(0.35), lineWidth: 1.2))
 
                                       Button {
                                           SoundFX.click()
                                           Task { await app.login(inputKey: keyInput) }
                                       } label: {
-                                          HStack(spacing: 8) {
+                                          HStack(spacing: 10) {
                                               if app.isLoading {
                                                   ProgressView().tint(.white)
                                               } else {
                                                   Image(systemName: "bolt.shield.fill")
+                                                      .font(.system(size: 16, weight: .bold))
                                                   Text("KÍCH HOẠT & ĐĂNG NHẬP")
-                                                      .font(.system(size: 15, weight: .heavy))
+                                                      .font(.system(size: 15, weight: .black))
                                               }
                                           }
                                           .foregroundColor(.white)
                                           .frame(maxWidth: .infinity)
-                                          .padding(.vertical, 15)
+                                          .padding(.vertical, 16)
                                           .background(
-                                              LinearGradient(colors: [C17Theme.royalBlue, Color(hex: "#1D4ED8")], startPoint: .leading, endPoint: .trailing)
+                                              LinearGradient(
+                                                  colors: [C17Theme.neonCyan.opacity(0.95), C17Theme.royalBlue, C17Theme.neonViolet],
+                                                  startPoint: .leading,
+                                                  endPoint: .trailing
+                                              )
                                           )
-                                          .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                          .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                          .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.35), lineWidth: 1))
+                                          .shadow(color: C17Theme.neonCyan.opacity(0.45), radius: 12, y: 4)
                                       }
+                                      .buttonStyle(NeonGlowButtonStyle())
                                       .disabled(app.isLoading)
+
+                                      // Feature badges row
+                                      HStack(spacing: 8) {
+                                          securityBadge("HMAC-SHA256", icon: "checkmark.shield.fill", color: C17Theme.emerald)
+                                          securityBadge("Chống Chia Sẻ", icon: "iphone.badge.play", color: C17Theme.skyBlue)
+                                          securityBadge("Keychain", icon: "lock.fill", color: C17Theme.goldLight)
+                                      }
+
+                                      Divider().background(Color.white.opacity(0.10))
 
                                       HStack {
                                           Image(systemName: "iphone")
-                                              .foregroundColor(C17Theme.textMuted)
+                                              .foregroundColor(C17Theme.neonCyan)
                                           Text("ID: \(SessionVault.deviceHash().prefix(16))...")
-                                              .font(.system(size: 12, design: .monospaced))
+                                              .font(.system(size: 12, weight: .medium, design: .monospaced))
                                               .foregroundColor(C17Theme.textMuted)
                                           Spacer()
                                           Button {
@@ -1944,26 +2427,91 @@ jobs:
                                               UIPasteboard.general.string = SessionVault.deviceHash()
                                               app.showBanner("Đã sao chép ID thiết bị")
                                           } label: {
-                                              Image(systemName: "doc.on.doc")
-                                                  .foregroundColor(C17Theme.skyBlue)
+                                              Label("Copy", systemImage: "doc.on.doc")
+                                                  .font(.system(size: 11, weight: .bold))
+                                                  .foregroundColor(C17Theme.neonCyan)
+                                                  .padding(.horizontal, 10)
+                                                  .padding(.vertical, 5)
+                                                  .background(C17Theme.neonCyan.opacity(0.14))
+                                                  .clipShape(Capsule())
                                           }
                                       }
                                   }
                                   .padding(18)
                               }
-                              .padding(.horizontal, 18)
+                              .padding(.horizontal, 16)
+
+                              // Quick Support Buttons
+                              HStack(spacing: 10) {
+                                  Link(destination: URL(string: "https://t.me/braduc17")!) {
+                                      HStack(spacing: 6) {
+                                          Image(systemName: "paperplane.fill")
+                                          Text("Mua Key / Hỗ Trợ")
+                                      }
+                                      .font(.system(size: 12, weight: .bold))
+                                      .foregroundColor(.white)
+                                      .frame(maxWidth: .infinity)
+                                      .padding(.vertical, 11)
+                                      .background(C17Theme.glassFill.opacity(0.75))
+                                      .clipShape(RoundedRectangle(cornerRadius: 12))
+                                      .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.gold.opacity(0.45), lineWidth: 1))
+                                  }
+
+                                  Link(destination: URL(string: "https://t.me/c17toolsstorehack")!) {
+                                      HStack(spacing: 6) {
+                                          Image(systemName: "megaphone.fill")
+                                          Text("Kênh Chính")
+                                      }
+                                      .font(.system(size: 12, weight: .bold))
+                                      .foregroundColor(.white)
+                                      .frame(maxWidth: .infinity)
+                                      .padding(.vertical, 11)
+                                      .background(C17Theme.glassFill.opacity(0.75))
+                                      .clipShape(RoundedRectangle(cornerRadius: 12))
+                                      .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.neonCyan.opacity(0.45), lineWidth: 1))
+                                  }
+                              }
+                              .padding(.horizontal, 16)
 
                               Text("© 2026 Bản quyền thuộc sở hữu C17Tools")
                                   .font(.system(size: 12, weight: .medium))
                                   .foregroundColor(C17Theme.textMuted)
-                                  .padding(.top, 12)
+                                  .padding(.top, 6)
+                                  .padding(.bottom, 24)
                           }
                       }
                   }
               }
+
+              private func securityBadge(_ text: String, icon: String, color: Color) -> some View {
+                  HStack(spacing: 4) {
+                      Image(systemName: icon)
+                          .font(.system(size: 9, weight: .bold))
+                      Text(text)
+                          .font(.system(size: 9.5, weight: .bold))
+                          .lineLimit(1)
+                  }
+                  .foregroundColor(color)
+                  .frame(maxWidth: .infinity)
+                  .padding(.vertical, 6)
+                  .background(color.opacity(0.11))
+                  .clipShape(RoundedRectangle(cornerRadius: 8))
+              }
           }
 
+          // MARK: - Main Tab View
           struct MainTabView: View {
+              init() {
+                  let appearance = UITabBarAppearance()
+                  appearance.configureWithTransparentBackground()
+                  appearance.backgroundColor = UIColor(red: 0.03, green: 0.05, blue: 0.14, alpha: 0.88)
+                  appearance.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+                  UITabBar.appearance().standardAppearance = appearance
+                  if #available(iOS 15.0, *) {
+                      UITabBar.appearance().scrollEdgeAppearance = appearance
+                  }
+              }
+
               var body: some View {
                   TabView {
                       HomeView()
@@ -1973,21 +2521,33 @@ jobs:
                       SettingsView()
                           .tabItem { Label("Cài Đặt", systemImage: "gearshape.fill") }
                   }
-                  .tint(C17Theme.goldLight)
+                  .tint(C17Theme.neonCyan)
                   .preferredColorScheme(.dark)
               }
           }
 
+          // MARK: - Home View (All Games + Clear Maintenance Lock)
           struct HomeView: View {
               @EnvironmentObject var app: AppState
               @ObservedObject var pip = C17PiPManager.shared
 
               @State private var selectedZone: GameZone = .taixiu
+              @State private var searchText = ""
               @State private var selectedGame: GameItem? = nil
               @State private var selectedBcrGame: GameItem? = nil
 
               private var zoneGames: [GameItem] {
-                  app.games.filter { $0.resolvedZone == selectedZone }
+                  let base = app.games.filter { $0.resolvedZone == selectedZone }
+                  let filtered = searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                      ? base
+                      : base.filter { $0.cleanDisplayName.localizedCaseInsensitiveContains(searchText) }
+                  // Active games first, maintenance games remain clearly visible right after
+                  return filtered.sorted { a, b in
+                      if a.isMaintenance != b.isMaintenance {
+                          return !a.isMaintenance && b.isMaintenance
+                      }
+                      return (a.is_hot == true) && (b.is_hot != true)
+                  }
               }
 
               var body: some View {
@@ -1995,14 +2555,17 @@ jobs:
                       C17Theme.pageBackground
                       VStack(spacing: 12) {
                           headerBar
+                          searchAndStatusRow
                           zoneTabs
-                          ScrollView {
+                          ScrollView(showsIndicators: false) {
                               if zoneGames.isEmpty {
-                                  VStack(spacing: 10) {
+                                  VStack(spacing: 12) {
                                       Image(systemName: selectedZone.icon)
-                                          .font(.system(size: 36))
-                                          .foregroundColor(selectedZone.accent.opacity(0.7))
-                                      Text("Chưa có game trong mục \(selectedZone.title)")
+                                          .font(.system(size: 40))
+                                          .foregroundColor(selectedZone.accent.opacity(0.65))
+                                      Text(searchText.isEmpty
+                                           ? "Chưa có game trong mục \(selectedZone.title)"
+                                           : "Không tìm thấy game phù hợp")
                                           .font(.system(size: 14, weight: .semibold))
                                           .foregroundColor(C17Theme.textMuted)
                                   }
@@ -2011,11 +2574,16 @@ jobs:
                                   LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                                       ForEach(zoneGames) { game in
                                           GameTileCard(game: game) {
-                                              SoundFX.click()
-                                              if game.resolvedZone == .baccarat {
-                                                  selectedBcrGame = game
+                                              if game.isMaintenance {
+                                                  SoundFX.error()
+                                                  app.maintenanceAlertGame = game
                                               } else {
-                                                  selectedGame = game
+                                                  SoundFX.click()
+                                                  if game.resolvedZone == .baccarat {
+                                                      selectedBcrGame = game
+                                                  } else {
+                                                      selectedGame = game
+                                                  }
                                               }
                                           }
                                       }
@@ -2036,25 +2604,30 @@ jobs:
               }
 
               private var headerBar: some View {
-                  LuxuryCard(accent: C17Theme.gold, radius: 16) {
+                  LuxuryCard(accent: C17Theme.neonCyan, secondary: C17Theme.goldLight, radius: 18, animateLED: true) {
                       HStack(spacing: 12) {
-                          MechaBotAvatar(zone: selectedZone, size: 48)
+                          C17BrandLogo(size: 46, showHalo: false)
                           VStack(alignment: .leading, spacing: 3) {
                               HStack(spacing: 6) {
                                   Text("C17Tools")
-                                      .font(.system(size: 18, weight: .heavy))
+                                      .font(.system(size: 18, weight: .black, design: .rounded))
                                       .foregroundColor(.white)
                                   Text(app.packageName)
                                       .font(.system(size: 10, weight: .heavy))
                                       .foregroundColor(.black)
                                       .padding(.horizontal, 7)
                                       .padding(.vertical, 2)
-                                      .background(C17Theme.goldLight)
+                                      .background(
+                                          LinearGradient(colors: [C17Theme.goldLight, C17Theme.gold], startPoint: .leading, endPoint: .trailing)
+                                      )
                                       .clipShape(Capsule())
                               }
-                              Text("HSD còn: \(app.formattedRemaining)")
-                                  .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                                  .foregroundColor(C17Theme.emerald)
+                              HStack(spacing: 5) {
+                                  LivePulseDot(color: C17Theme.emerald)
+                                  Text("HSD: \(app.formattedRemaining)")
+                                      .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                      .foregroundColor(C17Theme.emerald)
+                              }
                           }
                           Spacer()
                           if pip.isActive {
@@ -2070,12 +2643,64 @@ jobs:
                                       .background(C17Theme.crimson)
                                       .clipShape(Capsule())
                               }
+                          } else {
+                              Button {
+                                  SoundFX.click()
+                                  Task { await app.refreshGames() }
+                              } label: {
+                                  Image(systemName: "arrow.clockwise")
+                                      .font(.system(size: 15, weight: .bold))
+                                      .foregroundColor(C17Theme.neonCyan)
+                                      .frame(width: 36, height: 36)
+                                      .background(C17Theme.surfaceHigh.opacity(0.75))
+                                      .clipShape(Circle())
+                                      .overlay(Circle().stroke(C17Theme.neonCyan.opacity(0.35), lineWidth: 1))
+                              }
                           }
                       }
                       .padding(12)
                   }
                   .padding(.horizontal, 14)
                   .padding(.top, 8)
+              }
+
+              private var searchAndStatusRow: some View {
+                  HStack(spacing: 8) {
+                      HStack(spacing: 8) {
+                          Image(systemName: "magnifyingglass")
+                              .foregroundColor(C17Theme.neonCyan)
+                          TextField("Tìm nhanh cổng game...", text: $searchText)
+                              .foregroundColor(.white)
+                              .font(.system(size: 13.5))
+                          if !searchText.isEmpty {
+                              Button { searchText = "" } label: {
+                                  Image(systemName: "xmark.circle.fill")
+                                      .foregroundColor(C17Theme.textMuted)
+                              }
+                          }
+                      }
+                      .padding(.horizontal, 12)
+                      .padding(.vertical, 9)
+                      .background(C17Theme.glassFill.opacity(0.70))
+                      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                      .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.border, lineWidth: 1))
+
+                      if app.maintenanceCount > 0 {
+                          HStack(spacing: 5) {
+                              Image(systemName: "wrench.and.screwdriver.fill")
+                                  .font(.system(size: 11, weight: .bold))
+                              Text("\(app.maintenanceCount) Bảo trì")
+                                  .font(.system(size: 11, weight: .heavy))
+                          }
+                          .foregroundColor(C17Theme.goldLight)
+                          .padding(.horizontal, 10)
+                          .padding(.vertical, 9)
+                          .background(C17Theme.amberWarn.opacity(0.18))
+                          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                          .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.goldLight.opacity(0.5), lineWidth: 1))
+                      }
+                  }
+                  .padding(.horizontal, 14)
               }
 
               private var zoneTabs: some View {
@@ -2093,12 +2718,17 @@ jobs:
                                       Text(zone.title)
                                           .font(.system(size: 13, weight: .bold))
                                   }
-                                  .foregroundColor(active ? .white : C17Theme.textMuted)
+                                  .foregroundColor(active ? .black : C17Theme.textMuted)
                                   .padding(.horizontal, 14)
                                   .padding(.vertical, 9)
-                                  .background(active ? zone.accent : C17Theme.surface)
+                                  .background(
+                                      active
+                                      ? AnyShapeStyle(LinearGradient(colors: [zone.accent, zone.secondaryAccent], startPoint: .leading, endPoint: .trailing))
+                                      : AnyShapeStyle(C17Theme.glassFill.opacity(0.65))
+                                  )
                                   .clipShape(Capsule())
-                                  .overlay(Capsule().stroke(active ? Color.white.opacity(0.35) : C17Theme.border, lineWidth: 1))
+                                  .overlay(Capsule().stroke(active ? Color.white.opacity(0.45) : C17Theme.border, lineWidth: 1))
+                                  .shadow(color: active ? zone.accent.opacity(0.4) : .clear, radius: 8)
                               }
                           }
                       }
@@ -2107,72 +2737,226 @@ jobs:
               }
           }
 
+          // MARK: - 3D Glass LED Game Tile Card (Maintenance Overlay Built-in)
           struct GameTileCard: View {
               let game: GameItem
               let onTap: () -> Void
 
+              private var isMaint: Bool { game.isMaintenance }
+              private var cardAccent: Color { isMaint ? C17Theme.amberWarn : game.resolvedZone.accent }
+              private var cardSecond: Color { isMaint ? C17Theme.crimson : game.resolvedZone.secondaryAccent }
+
               var body: some View {
                   Button(action: onTap) {
-                      LuxuryCard(accent: game.resolvedZone.accent, radius: 18) {
-                          VStack(spacing: 10) {
-                              ZStack(alignment: .topTrailing) {
-                                  if let url = game.resolvedLogoUrl {
-                                      AsyncImage(url: url) { phase in
-                                          switch phase {
-                                          case .success(let img):
-                                              img.resizable().scaledToFill()
-                                          default:
-                                              MechaBotAvatar(zone: game.resolvedZone, size: 64)
+                      LuxuryCard(accent: cardAccent, secondary: cardSecond, radius: 20, animateLED: isMaint) {
+                          ZStack {
+                              VStack(spacing: 10) {
+                                  ZStack(alignment: .topTrailing) {
+                                      Group {
+                                          if let url = game.resolvedLogoUrl {
+                                              AsyncImage(url: url) { phase in
+                                                  switch phase {
+                                                  case .success(let img):
+                                                      img.resizable().scaledToFill()
+                                                  default:
+                                                      MechaBotAvatar(zone: game.resolvedZone, size: 68)
+                                                  }
+                                              }
+                                              .frame(width: 70, height: 70)
+                                              .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                                              .overlay(RoundedRectangle(cornerRadius: 18).stroke(cardAccent.opacity(0.7), lineWidth: 1.5))
+                                          } else {
+                                              MechaBotAvatar(zone: game.resolvedZone, size: 70)
                                           }
                                       }
-                                      .frame(width: 68, height: 68)
-                                      .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                      .overlay(RoundedRectangle(cornerRadius: 16).stroke(game.resolvedZone.accent.opacity(0.6), lineWidth: 1.5))
-                                  } else {
-                                      MechaBotAvatar(zone: game.resolvedZone, size: 68)
+                                      .saturation(isMaint ? 0.22 : 1.0)
+                                      .opacity(isMaint ? 0.45 : 1.0)
+
+                                      if isMaint {
+                                          Image(systemName: "lock.fill")
+                                              .font(.system(size: 11, weight: .black))
+                                              .foregroundColor(.black)
+                                              .frame(width: 24, height: 24)
+                                              .background(C17Theme.goldLight)
+                                              .clipShape(Circle())
+                                              .offset(x: 8, y: -6)
+                                      } else if game.is_hot == true {
+                                          Text("HOT")
+                                              .font(.system(size: 9, weight: .black))
+                                              .foregroundColor(.white)
+                                              .padding(.horizontal, 7)
+                                              .padding(.vertical, 3)
+                                              .background(
+                                                  LinearGradient(colors: [C17Theme.crimson, C17Theme.amberWarn], startPoint: .leading, endPoint: .trailing)
+                                              )
+                                              .clipShape(Capsule())
+                                              .shadow(color: C17Theme.crimson.opacity(0.6), radius: 5)
+                                              .offset(x: 8, y: -6)
+                                      }
                                   }
-                                  if game.is_hot == true {
-                                      Text("HOT")
-                                          .font(.system(size: 9, weight: .heavy))
-                                          .foregroundColor(.white)
-                                          .padding(.horizontal, 6)
-                                          .padding(.vertical, 2)
-                                          .background(C17Theme.crimson)
-                                          .clipShape(Capsule())
-                                          .offset(x: 8, y: -6)
+
+                                  Text(game.cleanDisplayName)
+                                      .font(.system(size: 15, weight: .heavy))
+                                      .foregroundColor(isMaint ? C17Theme.textMuted : .white)
+                                      .lineLimit(1)
+
+                                  if isMaint {
+                                      HStack(spacing: 4) {
+                                          Image(systemName: "wrench.and.screwdriver.fill")
+                                              .font(.system(size: 9.5, weight: .bold))
+                                          Text("BẢO TRÌ")
+                                              .font(.system(size: 10, weight: .black))
+                                      }
+                                      .foregroundColor(.black)
+                                      .padding(.horizontal, 10)
+                                      .padding(.vertical, 4)
+                                      .background(
+                                          LinearGradient(colors: [C17Theme.goldLight, C17Theme.amberWarn], startPoint: .leading, endPoint: .trailing)
+                                      )
+                                      .clipShape(Capsule())
+                                  } else {
+                                      HStack(spacing: 5) {
+                                          if game.resolvedZone == .baccarat {
+                                              Text("37 Bàn Live")
+                                                  .font(.system(size: 10.5, weight: .bold))
+                                                  .foregroundColor(C17Theme.goldLight)
+                                          } else if game.resolvedZone == .taixiu {
+                                              Text("PiP 2 Bàn TX+MD5")
+                                                  .font(.system(size: 10.5, weight: .bold))
+                                                  .foregroundColor(C17Theme.neonCyan)
+                                          } else {
+                                              LivePulseDot(color: C17Theme.emerald)
+                                              Text("\(game.ping_ms ?? 24)ms")
+                                                  .font(.system(size: 10.5, weight: .bold))
+                                                  .foregroundColor(C17Theme.emerald)
+                                          }
+                                      }
                                   }
                               }
+                              .frame(maxWidth: .infinity)
+                              .padding(.vertical, 16)
+                              .padding(.horizontal, 10)
 
-                              Text(game.cleanDisplayName)
-                                  .font(.system(size: 15, weight: .heavy))
-                                  .foregroundColor(.white)
-                                  .lineLimit(1)
-
-                              HStack(spacing: 6) {
-                                  if game.resolvedZone == .baccarat {
-                                      Text("37 Bàn Live")
-                                          .font(.system(size: 10, weight: .bold))
-                                          .foregroundColor(C17Theme.goldLight)
-                                  } else if game.resolvedZone == .taixiu {
-                                      Text("PiP 2 Bàn TX+MD5")
-                                          .font(.system(size: 10, weight: .bold))
-                                          .foregroundColor(C17Theme.skyBlue)
-                                  } else {
-                                      Text("\(game.ping_ms ?? 24)ms")
-                                          .font(.system(size: 10, weight: .bold))
-                                          .foregroundColor(C17Theme.emerald)
-                                  }
+                              // Subtle dark lock sheen across maintenance cards
+                              if isMaint {
+                                  RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                      .fill(Color.black.opacity(0.28))
+                                      .overlay(
+                                          VStack {
+                                              Spacer()
+                                              Text("TẠM KHÓA")
+                                                  .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                                                  .foregroundColor(C17Theme.goldLight.opacity(0.95))
+                                                  .padding(.horizontal, 8)
+                                                  .padding(.vertical, 2)
+                                                  .background(Color.black.opacity(0.75))
+                                                  .clipShape(Capsule())
+                                                  .padding(.bottom, 6)
+                                          }
+                                      )
                               }
                           }
-                          .frame(maxWidth: .infinity)
-                          .padding(.vertical, 16)
-                          .padding(.horizontal, 10)
                       }
                   }
-                  .buttonStyle(.plain)
+                  .buttonStyle(NeonGlowButtonStyle())
               }
           }
 
+          // MARK: - Maintenance Lock Popup Sheet
+          struct MaintenanceAlertSheet: View {
+              let game: GameItem
+              let onRefresh: () -> Void
+              @Environment(\.dismiss) var dismiss
+
+              var body: some View {
+                  ZStack {
+                      C17Theme.pageBackground
+                      VStack(spacing: 20) {
+                          Spacer()
+                          ZStack {
+                              Circle()
+                                  .fill(C17Theme.amberWarn.opacity(0.20))
+                                  .frame(width: 100, height: 100)
+                                  .overlay(Circle().stroke(C17Theme.goldLight, lineWidth: 2))
+                                  .shadow(color: C17Theme.amberWarn.opacity(0.5), radius: 18)
+                              Image(systemName: "wrench.and.screwdriver.fill")
+                                  .font(.system(size: 40, weight: .bold))
+                                  .foregroundColor(C17Theme.goldLight)
+                          }
+
+                          VStack(spacing: 8) {
+                              Text("GAME ĐANG BẢO TRÌ")
+                                  .font(.system(size: 13, weight: .black, design: .monospaced))
+                                  .foregroundColor(C17Theme.goldLight)
+                                  .padding(.horizontal, 12)
+                                  .padding(.vertical, 5)
+                                  .background(C17Theme.amberWarn.opacity(0.20))
+                                  .clipShape(Capsule())
+
+                              Text(game.cleanDisplayName)
+                                  .font(.system(size: 24, weight: .black, design: .rounded))
+                                  .foregroundColor(.white)
+                          }
+
+                          LuxuryCard(accent: C17Theme.amberWarn, secondary: C17Theme.crimson, radius: 20, animateLED: true) {
+                              VStack(spacing: 12) {
+                                  Text(game.displayMaintenanceMessage)
+                                      .font(.system(size: 14, weight: .medium))
+                                      .foregroundColor(C17Theme.textPrimary)
+                                      .multilineTextAlignment(.center)
+                                      .lineSpacing(4)
+                                  HStack(spacing: 6) {
+                                      Image(systemName: "lock.shield.fill")
+                                          .foregroundColor(C17Theme.goldLight)
+                                      Text("Hệ thống tạm khóa truy cập để đảm bảo độ chính xác AI")
+                                          .font(.system(size: 11.5, weight: .semibold))
+                                          .foregroundColor(C17Theme.textMuted)
+                                          .multilineTextAlignment(.center)
+                                  }
+                              }
+                              .padding(20)
+                          }
+                          .padding(.horizontal, 20)
+
+                          VStack(spacing: 10) {
+                              Button {
+                                  SoundFX.click()
+                                  onRefresh()
+                                  dismiss()
+                              } label: {
+                                  Label("Kiểm Tra Lại Trạng Thái", systemImage: "arrow.clockwise")
+                                      .font(.system(size: 15, weight: .heavy))
+                                      .foregroundColor(.black)
+                                      .frame(maxWidth: .infinity)
+                                      .padding(.vertical, 14)
+                                      .background(
+                                          LinearGradient(colors: [C17Theme.goldLight, C17Theme.amberWarn], startPoint: .leading, endPoint: .trailing)
+                                      )
+                                      .clipShape(RoundedRectangle(cornerRadius: 14))
+                              }
+
+                              Button {
+                                  SoundFX.click()
+                                  dismiss()
+                              } label: {
+                                  Text("Đóng")
+                                      .font(.system(size: 14, weight: .bold))
+                                      .foregroundColor(.white)
+                                      .frame(maxWidth: .infinity)
+                                      .padding(.vertical, 13)
+                                      .background(C17Theme.glassFill.opacity(0.75))
+                                      .clipShape(RoundedRectangle(cornerRadius: 14))
+                                      .overlay(RoundedRectangle(cornerRadius: 14).stroke(C17Theme.border, lineWidth: 1))
+                              }
+                          }
+                          .padding(.horizontal, 20)
+                          Spacer()
+                      }
+                  }
+              }
+          }
+
+          // MARK: - Game Control Sheet
           struct GameControlSheet: View {
               @EnvironmentObject var app: AppState
               @ObservedObject var pip = C17PiPManager.shared
@@ -2185,11 +2969,11 @@ jobs:
               var body: some View {
                   ZStack {
                       C17Theme.pageBackground
-                      ScrollView {
+                      ScrollView(showsIndicators: false) {
                           VStack(spacing: 16) {
                               HStack {
                                   Text("Bảng Điều Khiển AI")
-                                      .font(.system(size: 18, weight: .heavy))
+                                      .font(.system(size: 19, weight: .black))
                                       .foregroundColor(.white)
                                   Spacer()
                                   Button {
@@ -2200,22 +2984,21 @@ jobs:
                                           .font(.system(size: 14, weight: .bold))
                                           .foregroundColor(.white)
                                           .frame(width: 34, height: 34)
-                                          .background(C17Theme.surfaceHigh)
+                                          .background(C17Theme.surfaceHigh.opacity(0.85))
                                           .clipShape(Circle())
                                   }
                               }
 
-                              // Hero Card
-                              LuxuryCard(accent: game.resolvedZone.accent, radius: 20) {
+                              LuxuryCard(accent: game.resolvedZone.accent, secondary: game.resolvedZone.secondaryAccent, radius: 22, animateLED: true) {
                                   HStack(spacing: 14) {
                                       MechaBotAvatar(zone: game.resolvedZone, size: 68)
                                       VStack(alignment: .leading, spacing: 4) {
                                           Text(game.cleanDisplayName)
-                                              .font(.system(size: 20, weight: .heavy))
+                                              .font(.system(size: 20, weight: .black))
                                               .foregroundColor(.white)
                                           Text("Bot: \(game.resolvedZone.botCode) · \(game.resolvedZone.title)")
                                               .font(.system(size: 12, weight: .bold))
-                                              .foregroundColor(C17Theme.skyBlue)
+                                              .foregroundColor(C17Theme.neonCyan)
                                           HStack(spacing: 6) {
                                               LivePulseDot(color: app.isToolRunning ? C17Theme.emerald : C17Theme.gold)
                                               Text(app.isToolRunning ? "Đang phân tích thời gian thực" : "Sẵn sàng kích hoạt")
@@ -2228,53 +3011,51 @@ jobs:
                                   .padding(16)
                               }
 
-                              // Live Preview (Dual Tài Xỉu + MD5 or Single)
                               if game.resolvedZone == .taixiu {
-                                  LuxuryCard(accent: C17Theme.gold, radius: 18) {
+                                  LuxuryCard(accent: C17Theme.goldLight, secondary: C17Theme.neonCyan, radius: 20) {
                                       VStack(spacing: 10) {
                                           HStack {
                                               Label("TÀI XỈU + MD5 SONG SONG", systemImage: "rectangle.split.2x1.fill")
                                                   .font(.system(size: 12, weight: .heavy))
                                                   .foregroundColor(C17Theme.goldLight)
                                               Spacer()
-                                              Text("Chế độ PiP 2 Bàn")
+                                              Text("Neon PiP 2 Bàn")
                                                   .font(.system(size: 10, weight: .bold))
                                                   .foregroundColor(C17Theme.emerald)
                                           }
                                           HStack(spacing: 10) {
-                                              dualPreviewTile(title: "TÀI XỈU THƯỜNG", data: app.dualPrediction?.normal, accent: C17Theme.royalBlue)
-                                              dualPreviewTile(title: "TÀI XỈU MD5", data: app.dualPrediction?.md5, accent: C17Theme.gold)
+                                              dualPreviewTile(title: "TÀI XỈU THƯỜNG", data: app.dualPrediction?.normal, accent: C17Theme.neonCyan)
+                                              dualPreviewTile(title: "TÀI XỈU MD5", data: app.dualPrediction?.md5, accent: C17Theme.goldLight)
                                           }
                                       }
                                       .padding(14)
                                   }
                               } else if let p = app.singlePrediction {
-                                  LuxuryCard(accent: game.resolvedZone.accent, radius: 18) {
+                                  LuxuryCard(accent: game.resolvedZone.accent, radius: 20) {
                                       VStack(spacing: 8) {
                                           Text("Phiên \(p.phien)")
-                                              .font(.system(size: 13, weight: .bold))
+                                              .font(.system(size: 13, weight: .bold, design: .monospaced))
                                               .foregroundColor(C17Theme.textMuted)
                                           Text("\(p.du_doan.uppercased()) · \(p.ti_le)")
-                                              .font(.system(size: 26, weight: .heavy))
-                                              .foregroundColor(.white)
+                                              .font(.system(size: 28, weight: .black))
+                                              .foregroundStyle(LinearGradient(colors: [.white, C17Theme.neonCyan], startPoint: .top, endPoint: .bottom))
                                       }
                                       .frame(maxWidth: .infinity)
-                                      .padding(16)
+                                      .padding(18)
                                   }
                               }
 
-                              // Primary PiP Button (Works Over External Game Apps!)
                               Button {
                                   app.startTool(for: game, mode: selectedMode, launchPiP: true)
                                   app.showBanner(game.resolvedZone == .taixiu
-                                      ? "Đã bật PiP 2 bàn Tài Xỉu & MD5"
-                                      : "Đã bật PiP nổi cho \(game.cleanDisplayName)")
+                                      ? "Đã bật PiP Neon 2 bàn Tài Xỉu & MD5"
+                                      : "Đã bật PiP Neon nổi cho \(game.cleanDisplayName)")
                               } label: {
                                   HStack(spacing: 10) {
                                       Image(systemName: "pip.enter")
                                           .font(.system(size: 18, weight: .bold))
-                                      Text(game.resolvedZone == .taixiu ? "BẬT PiP NỔI (TÀI XỈU + MD5)" : "BẬT PiP NỔI NGOÀI MÀN HÌNH")
-                                          .font(.system(size: 15, weight: .heavy))
+                                      Text(game.resolvedZone == .taixiu ? "BẬT PiP NEON (TÀI XỈU + MD5)" : "BẬT PiP NEON NGOÀI MÀN HÌNH")
+                                          .font(.system(size: 15, weight: .black))
                                   }
                                   .foregroundColor(.black)
                                   .frame(maxWidth: .infinity)
@@ -2283,9 +3064,10 @@ jobs:
                                       LinearGradient(colors: [C17Theme.goldLight, C17Theme.gold], startPoint: .leading, endPoint: .trailing)
                                   )
                                   .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                                  .shadow(color: C17Theme.gold.opacity(0.45), radius: 10)
                               }
+                              .buttonStyle(NeonGlowButtonStyle())
 
-                              // Open In-App WebView + HUD
                               HStack(spacing: 10) {
                                   Button {
                                       app.startTool(for: game, mode: selectedMode, launchPiP: false)
@@ -2296,9 +3078,12 @@ jobs:
                                           .foregroundColor(.white)
                                           .frame(maxWidth: .infinity)
                                           .padding(.vertical, 14)
-                                          .background(C17Theme.royalBlue)
+                                          .background(
+                                              LinearGradient(colors: [C17Theme.royalBlue, C17Theme.neonIndigo], startPoint: .leading, endPoint: .trailing)
+                                          )
                                           .clipShape(RoundedRectangle(cornerRadius: 13))
                                   }
+                                  .buttonStyle(NeonGlowButtonStyle())
 
                                   if app.isToolRunning || pip.isActive {
                                       Button {
@@ -2319,6 +3104,11 @@ jobs:
                       }
                   }
                   .onAppear {
+                      if game.isMaintenance {
+                          dismiss()
+                          app.maintenanceAlertGame = game
+                          return
+                      }
                       if app.activeGame?.game_key != game.game_key {
                           app.startTool(for: game, mode: selectedMode, launchPiP: false)
                       }
@@ -2333,7 +3123,8 @@ jobs:
               }
 
               private func dualPreviewTile(title: String, data: PredictionData?, accent: Color) -> some View {
-                  VStack(spacing: 6) {
+                  let isTai = data?.du_doan.lowercased().contains("tài") == true
+                  return VStack(spacing: 6) {
                       Text(title)
                           .font(.system(size: 10, weight: .heavy))
                           .foregroundColor(accent)
@@ -2341,24 +3132,29 @@ jobs:
                           .font(.system(size: 12, weight: .semibold, design: .monospaced))
                           .foregroundColor(C17Theme.textMuted)
                       Text((data?.du_doan ?? "...").uppercased())
-                          .font(.system(size: 20, weight: .heavy))
+                          .font(.system(size: 20, weight: .black))
                           .foregroundColor(.white)
                           .padding(.horizontal, 14)
                           .padding(.vertical, 6)
-                          .background((data?.du_doan.lowercased().contains("tài") == true ? C17Theme.crimson : C17Theme.royalBlue))
-                          .clipShape(RoundedRectangle(cornerRadius: 9))
+                          .background(
+                              isTai
+                              ? LinearGradient(colors: [C17Theme.crimson, C17Theme.amberWarn], startPoint: .leading, endPoint: .trailing)
+                              : LinearGradient(colors: [C17Theme.neonCyan, C17Theme.royalBlue], startPoint: .leading, endPoint: .trailing)
+                          )
+                          .clipShape(RoundedRectangle(cornerRadius: 10))
                       Text(data?.ti_le ?? "--%")
-                          .font(.system(size: 13, weight: .bold))
+                          .font(.system(size: 13, weight: .heavy))
                           .foregroundColor(C17Theme.goldLight)
                   }
                   .frame(maxWidth: .infinity)
                   .padding(.vertical, 12)
-                  .background(C17Theme.bgTop.opacity(0.75))
+                  .background(C17Theme.bgDeep.opacity(0.75))
                   .clipShape(RoundedRectangle(cornerRadius: 14))
-                  .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.45), lineWidth: 1))
+                  .overlay(RoundedRectangle(cornerRadius: 14).stroke(accent.opacity(0.55), lineWidth: 1.2))
               }
           }
 
+          // MARK: - WebView + Floating 3D Glass HUD
           struct WebViewWrapper: UIViewRepresentable {
               let url: URL
               func makeUIView(context: Context) -> WKWebView {
@@ -2394,9 +3190,10 @@ jobs:
                                       .font(.system(size: 13, weight: .bold))
                                       .foregroundColor(.white)
                                       .padding(.horizontal, 12)
-                                      .padding(.vertical, 7)
+                                      .padding(.vertical, 8)
                                       .background(Color.black.opacity(0.72))
                                       .clipShape(Capsule())
+                                      .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 1))
                               }
                               Spacer()
                               Button {
@@ -2406,12 +3203,12 @@ jobs:
                                       app.pushCurrentGameToPiP(startNow: true)
                                   }
                               } label: {
-                                  Label("PiP", systemImage: "pip.enter")
+                                  Label("PiP Neon", systemImage: "pip.enter")
                                       .font(.system(size: 13, weight: .heavy))
                                       .foregroundColor(.black)
-                                      .padding(.horizontal, 12)
-                                      .padding(.vertical, 7)
-                                      .background(C17Theme.goldLight)
+                                      .padding(.horizontal, 13)
+                                      .padding(.vertical, 8)
+                                      .background(LinearGradient(colors: [C17Theme.goldLight, C17Theme.gold], startPoint: .leading, endPoint: .trailing))
                                       .clipShape(Capsule())
                               }
                           }
@@ -2420,9 +3217,10 @@ jobs:
                           Spacer()
                       }
 
-                      // Draggable In-App HUD
                       if app.showFloatingHUD {
                           floatingHUD
+                              .opacity(app.hudOpacity)
+                              .scaleEffect(app.hudScale)
                               .offset(hudOffset)
                               .gesture(
                                   DragGesture().onChanged { val in
@@ -2438,66 +3236,71 @@ jobs:
 
               private var floatingHUD: some View {
                   HStack(spacing: 10) {
-                      MechaBotAvatar(zone: bcrTable != nil ? .baccarat : (app.activeGame?.resolvedZone ?? .taixiu), size: 44)
+                      MechaBotAvatar(zone: bcrTable != nil ? .baccarat : (app.activeGame?.resolvedZone ?? .taixiu), size: 42)
                       VStack(alignment: .leading, spacing: 2) {
                           Text("C17Tools · \(title)")
                               .font(.system(size: 11, weight: .heavy))
-                              .foregroundColor(C17Theme.goldLight)
+                              .foregroundColor(C17Theme.neonCyan)
                           if let tbl = app.activeBcrTable ?? bcrTable {
                               Text("Phiên \(tbl.phien) · \(tbl.du_doan.uppercased()) (\(tbl.ti_le))")
-                                  .font(.system(size: 13, weight: .heavy))
+                                  .font(.system(size: 13, weight: .black))
                                   .foregroundColor(.white)
                           } else if let p = app.singlePrediction {
                               Text("Phiên \(p.phien) · \(p.du_doan.uppercased()) (\(p.ti_le))")
-                                  .font(.system(size: 13, weight: .heavy))
+                                  .font(.system(size: 13, weight: .black))
                                   .foregroundColor(.white)
                           }
                       }
                   }
                   .padding(.horizontal, 14)
                   .padding(.vertical, 10)
-                  .background(C17Theme.bgTop.opacity(0.92))
-                  .clipShape(SciFiBevelFrameShape(cut: 10))
-                  .overlay(SciFiBevelFrameShape(cut: 10).stroke(C17Theme.gold, lineWidth: 1.5))
+                  .background(.ultraThinMaterial)
+                  .background(C17Theme.bgDeep.opacity(0.65))
+                  .clipShape(SciFiBevelFrameShape(cut: 11))
+                  .overlay(SciFiBevelFrameShape(cut: 11).stroke(LinearGradient(colors: [C17Theme.neonCyan, C17Theme.neonViolet], startPoint: .leading, endPoint: .trailing), lineWidth: 1.8))
+                  .shadow(color: C17Theme.neonCyan.opacity(0.4), radius: 10)
               }
           }
 
+          // MARK: - Guide View
           struct GuideView: View {
               private let steps: [(String, String, String)] = [
                   ("1. Kích hoạt Key bản quyền", "key.fill", "Nhập Key C17Tools tại màn hình đăng nhập. Key tự động lưu bảo mật trong Keychain cho tới khi hết hạn."),
-                  ("2. Bật PiP Tài Xỉu 2 Bàn (Thường + MD5)", "pip.enter", "Chọn cổng game Tài Xỉu → bấm 'BẬT PiP NỔI (TÀI XỈU + MD5)'. Khung PiP sẽ hiển thị đồng thời cả 2 bàn và nổi đè khi bạn thoát sang app game hoặc Safari."),
-                  ("3. Soi Cầu Baccarat 37 Bàn Live", "suit.spade.fill", "Chọn Baccarat để mở ngay toàn bộ 37 bàn (1–15 & C01–C22) kèm lưới cầu 6 hàng, tỉ lệ thắng/thua/hòa và nút PiP riêng cho từng bàn."),
-                  ("4. Ẩn / Hiện HUD Trong App", "hand.tap.fill", "Khi chơi bằng trình duyệt tích hợp trong app, chạm 3 ngón tay vào màn hình để ẩn hoặc hiện nhanh thanh HUD AI."),
-                  ("5. Bảo mật & Chống chia sẻ Key", "lock.shield.fill", "Mọi gói tin đều mã hóa AES-256-GCM + chữ ký HMAC-SHA256. Không chia sẻ Key cho nhiều máy để tránh hệ thống tự khóa."),
-                  ("6. Hỗ trợ 24/7 qua Telegram", "paperplane.fill", "Vào tab Cài Đặt để tham gia Kênh chính, Nhóm chat hoặc nhắn trực tiếp Admin @braduc17.")
+                  ("2. Nhận biết Game Bảo Trì", "wrench.and.screwdriver.fill", "Những game đang bảo trì vẫn hiển thị trong danh sách kèm nhãn BẢO TRÌ màu cam/vàng và biểu tượng khóa để bạn theo dõi tiến độ mở lại."),
+                  ("3. Bật PiP Neon Tài Xỉu 2 Bàn", "pip.enter", "Chọn cổng game Tài Xỉu → bấm 'BẬT PiP NEON (TÀI XỈU + MD5)'. Khung PiP viền LED neon hiển thị đồng thời cả 2 bàn khi thoát ra app game."),
+                  ("4. Soi Cầu Baccarat 37 Bàn Live", "suit.spade.fill", "Chọn Baccarat để mở toàn bộ 37 bàn (1–15 & C01–C22) kèm lưới cầu 6 hàng, tỉ lệ thắng/thua/hòa và nút PiP riêng từng bàn."),
+                  ("5. Tùy chỉnh HUD & Viền LED", "slider.horizontal.3", "Vào tab Cài Đặt để chỉnh độ trong suốt HUD, kích thước HUD, bật/tắt viền LED động hoặc hiệu ứng nền 3D."),
+                  ("6. Hỗ trợ 24/7 qua Telegram", "paperplane.fill", "Tham gia Kênh chính, Nhóm chat hoặc nhắn trực tiếp Admin @braduc17 ngay trong tab Cài Đặt.")
               ]
 
               var body: some View {
                   ZStack {
                       C17Theme.pageBackground
-                      ScrollView {
+                      ScrollView(showsIndicators: false) {
                           VStack(alignment: .leading, spacing: 12) {
                               Text("Hướng Dẫn Sử Dụng")
-                                  .font(.system(size: 24, weight: .heavy))
+                                  .font(.system(size: 25, weight: .black))
                                   .foregroundColor(.white)
                                   .padding(.bottom, 4)
 
                               ForEach(steps, id: \.0) { step in
-                                  LuxuryCard(accent: C17Theme.royalBlue, radius: 16) {
+                                  LuxuryCard(accent: C17Theme.neonCyan, secondary: C17Theme.neonViolet, radius: 18) {
                                       HStack(alignment: .top, spacing: 12) {
                                           Image(systemName: step.1)
                                               .font(.system(size: 18, weight: .bold))
                                               .foregroundColor(C17Theme.goldLight)
-                                              .frame(width: 36, height: 36)
-                                              .background(C17Theme.surfaceHigh)
-                                              .clipShape(RoundedRectangle(cornerRadius: 10))
+                                              .frame(width: 40, height: 40)
+                                              .background(C17Theme.surfaceHigh.opacity(0.85))
+                                              .clipShape(RoundedRectangle(cornerRadius: 12))
+                                              .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.goldLight.opacity(0.35), lineWidth: 1))
                                           VStack(alignment: .leading, spacing: 4) {
                                               Text(step.0)
-                                                  .font(.system(size: 14, weight: .heavy))
+                                                  .font(.system(size: 14.5, weight: .heavy))
                                                   .foregroundColor(.white)
                                               Text(step.2)
                                                   .font(.system(size: 13))
                                                   .foregroundColor(C17Theme.textMuted)
+                                                  .lineSpacing(3)
                                           }
                                       }
                                       .padding(14)
@@ -2510,34 +3313,177 @@ jobs:
               }
           }
 
+          // MARK: - Professional Settings View
           struct SettingsView: View {
               @EnvironmentObject var app: AppState
+              @ObservedObject var pip = C17PiPManager.shared
+
               @State private var soundOn = SoundFX.soundEnabled
               @State private var hapticOn = SoundFX.hapticEnabled
+              @AppStorage("c17_led") private var ledOn: Bool = true
+              @AppStorage("c17_bg3d") private var bg3DOn: Bool = true
+              @State private var showFullKey = false
+              @State private var confirmLogout = false
 
               var body: some View {
                   ZStack {
                       C17Theme.pageBackground
-                      ScrollView {
-                          VStack(spacing: 14) {
-                              Text("Cài Đặt & Hỗ Trợ")
-                                  .font(.system(size: 24, weight: .heavy))
-                                  .foregroundColor(.white)
-                                  .frame(maxWidth: .infinity, alignment: .leading)
+                      ScrollView(showsIndicators: false) {
+                          VStack(spacing: 16) {
+                              HStack {
+                                  Text("Cài Đặt Hệ Thống")
+                                      .font(.system(size: 25, weight: .black))
+                                      .foregroundColor(.white)
+                                  Spacer()
+                                  Text("PRO v6.0")
+                                      .font(.system(size: 10, weight: .black, design: .monospaced))
+                                      .foregroundColor(.black)
+                                      .padding(.horizontal, 10)
+                                      .padding(.vertical, 4)
+                                      .background(C17Theme.neonCyan)
+                                      .clipShape(Capsule())
+                              }
 
-                              LuxuryCard(accent: C17Theme.royalBlue, radius: 18) {
-                                  VStack(spacing: 12) {
-                                      infoRow("Gói bản quyền", app.packageName, C17Theme.goldLight)
-                                      Divider().background(Color.white.opacity(0.1))
-                                      infoRow("Thời hạn còn", app.formattedRemaining, C17Theme.emerald)
-                                      Divider().background(Color.white.opacity(0.1))
-                                      infoRow("Phiên bản", "C17Tools v6.0", C17Theme.skyBlue)
+                              // License & Account Hero Card
+                              LuxuryCard(accent: C17Theme.neonCyan, secondary: C17Theme.goldLight, radius: 22, animateLED: true) {
+                                  VStack(spacing: 14) {
+                                      HStack(spacing: 12) {
+                                          C17BrandLogo(size: 56, showHalo: false)
+                                          VStack(alignment: .leading, spacing: 3) {
+                                              Text(app.packageName)
+                                                  .font(.system(size: 18, weight: .black))
+                                                  .foregroundColor(C17Theme.goldLight)
+                                              HStack(spacing: 5) {
+                                                  LivePulseDot(color: C17Theme.emerald)
+                                                  Text("Đang hoạt động · Tối đa \(app.maxDevices) thiết bị")
+                                                      .font(.system(size: 11.5, weight: .semibold))
+                                                      .foregroundColor(C17Theme.emerald)
+                                              }
+                                          }
+                                          Spacer()
+                                      }
+
+                                      Divider().background(Color.white.opacity(0.12))
+
+                                      // Key Row
+                                      HStack {
+                                          VStack(alignment: .leading, spacing: 2) {
+                                              Text("MÃ KEY BẢN QUYỀN")
+                                                  .font(.system(size: 10, weight: .bold))
+                                                  .foregroundColor(C17Theme.textMuted)
+                                              Text(showFullKey ? app.keyCode : app.maskedKey)
+                                                  .font(.system(size: 13.5, weight: .bold, design: .monospaced))
+                                                  .foregroundColor(.white)
+                                          }
+                                          Spacer()
+                                          Button {
+                                              SoundFX.click()
+                                              showFullKey.toggle()
+                                          } label: {
+                                              Image(systemName: showFullKey ? "eye.slash.fill" : "eye.fill")
+                                                  .foregroundColor(C17Theme.skyBlue)
+                                                  .frame(width: 32, height: 32)
+                                                  .background(C17Theme.surfaceHigh.opacity(0.75))
+                                                  .clipShape(Circle())
+                                          }
+                                          Button {
+                                              SoundFX.click()
+                                              UIPasteboard.general.string = app.keyCode
+                                              app.showBanner("Đã sao chép mã Key")
+                                          } label: {
+                                              Image(systemName: "doc.on.doc.fill")
+                                                  .foregroundColor(C17Theme.neonCyan)
+                                                  .frame(width: 32, height: 32)
+                                                  .background(C17Theme.surfaceHigh.opacity(0.75))
+                                                  .clipShape(Circle())
+                                          }
+                                      }
+
+                                      infoRow("Thời hạn còn lại", app.formattedRemaining, C17Theme.emerald)
+                                      infoRow("Số game đồng bộ", "\(app.games.count) game (\(app.maintenanceCount) bảo trì)", C17Theme.skyBlue)
+                                      infoRow("ID thiết bị", "\(SessionVault.deviceHash().prefix(14))...", C17Theme.textMuted)
                                   }
                                   .padding(16)
                               }
 
-                              LuxuryCard(accent: C17Theme.emerald, radius: 18) {
-                                  VStack(spacing: 12) {
+                              // Display, 3D & PiP Controls
+                              LuxuryCard(accent: C17Theme.neonViolet, secondary: C17Theme.neonCyan, radius: 20) {
+                                  VStack(alignment: .leading, spacing: 14) {
+                                      sectionHeader("GIAO DIỆN 3D & PIP NEON", icon: "sparkles", color: C17Theme.neonViolet)
+
+                                      Toggle("Viền LED Neon chuyển động", isOn: $ledOn)
+                                          .tint(C17Theme.neonCyan)
+                                      Divider().background(Color.white.opacity(0.1))
+                                      Toggle("Hiệu ứng nền 3D mờ ảo", isOn: $bg3DOn)
+                                          .tint(C17Theme.neonViolet)
+                                      Divider().background(Color.white.opacity(0.1))
+
+                                      VStack(alignment: .leading, spacing: 6) {
+                                          HStack {
+                                              Text("Độ mờ HUD trong app")
+                                              Spacer()
+                                              Text("\(Int(app.hudOpacity * 100))%")
+                                                  .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                                  .foregroundColor(C17Theme.neonCyan)
+                                          }
+                                          Slider(value: $app.hudOpacity, in: 0.4...1.0)
+                                              .tint(C17Theme.neonCyan)
+                                      }
+
+                                      VStack(alignment: .leading, spacing: 6) {
+                                          HStack {
+                                              Text("Tỉ lệ kích thước HUD")
+                                              Spacer()
+                                              Text(String(format: "%.2fx", app.hudScale))
+                                                  .font(.system(size: 12, weight: .bold, design: .monospaced))
+                                                  .foregroundColor(C17Theme.goldLight)
+                                          }
+                                          Slider(value: $app.hudScale, in: 0.75...1.25)
+                                              .tint(C17Theme.goldLight)
+                                      }
+
+                                      HStack(spacing: 10) {
+                                          Button {
+                                              SoundFX.click()
+                                              pip.previewDemo()
+                                              app.showBanner("Đang mở PiP Neon mẫu...")
+                                          } label: {
+                                              Label("Test PiP Neon", systemImage: "pip.enter")
+                                                  .font(.system(size: 12.5, weight: .heavy))
+                                                  .foregroundColor(.black)
+                                                  .frame(maxWidth: .infinity)
+                                                  .padding(.vertical, 10)
+                                                  .background(LinearGradient(colors: [C17Theme.goldLight, C17Theme.gold], startPoint: .leading, endPoint: .trailing))
+                                                  .clipShape(RoundedRectangle(cornerRadius: 11))
+                                          }
+
+                                          Button {
+                                              SoundFX.click()
+                                              Task {
+                                                  await app.refreshGames()
+                                                  app.showBanner("Đã đồng bộ lại danh sách game")
+                                              }
+                                          } label: {
+                                              Label("Làm Mới API", systemImage: "arrow.clockwise")
+                                                  .font(.system(size: 12.5, weight: .heavy))
+                                                  .foregroundColor(.white)
+                                                  .frame(maxWidth: .infinity)
+                                                  .padding(.vertical, 10)
+                                                  .background(C17Theme.royalBlue.opacity(0.85))
+                                                  .clipShape(RoundedRectangle(cornerRadius: 11))
+                                          }
+                                      }
+                                  }
+                                  .foregroundColor(.white)
+                                  .font(.system(size: 14, weight: .semibold))
+                                  .padding(16)
+                              }
+
+                              // Sound & Security
+                              LuxuryCard(accent: C17Theme.emerald, radius: 20) {
+                                  VStack(alignment: .leading, spacing: 12) {
+                                      sectionHeader("ÂM THANH & BẢO MẬT", icon: "lock.shield.fill", color: C17Theme.emerald)
+
                                       Toggle("Âm thanh hiệu ứng", isOn: $soundOn)
                                           .tint(C17Theme.emerald)
                                           .onChange(of: soundOn) { v in SoundFX.soundEnabled = v }
@@ -2545,18 +3491,19 @@ jobs:
                                       Toggle("Rung phản hồi (Haptics)", isOn: $hapticOn)
                                           .tint(C17Theme.emerald)
                                           .onChange(of: hapticOn) { v in SoundFX.hapticEnabled = v }
+                                      Divider().background(Color.white.opacity(0.1))
+                                      infoRow("Mã hóa kết nối", "AES-256-GCM + HMAC", C17Theme.emerald)
+                                      infoRow("Phiên bản", "C17Tools v6.0 (Build 65)", C17Theme.neonCyan)
                                   }
                                   .foregroundColor(.white)
                                   .font(.system(size: 14, weight: .semibold))
                                   .padding(16)
                               }
 
-                              // Telegram Support Links
-                              LuxuryCard(accent: C17Theme.gold, radius: 18) {
+                              // Telegram Community & Support
+                              LuxuryCard(accent: C17Theme.gold, secondary: C17Theme.amberWarn, radius: 20) {
                                   VStack(alignment: .leading, spacing: 10) {
-                                      Text("CỘNG ĐỒNG & HỖ TRỢ TELEGRAM")
-                                          .font(.system(size: 12, weight: .heavy))
-                                          .foregroundColor(C17Theme.goldLight)
+                                      sectionHeader("CỘNG ĐỒNG & HỖ TRỢ TELEGRAM", icon: "paperplane.fill", color: C17Theme.goldLight)
 
                                       telegramLink("Kênh chính C17Tools", "@c17toolsstorehack", "https://t.me/c17toolsstorehack", C17Theme.royalBlue)
                                       telegramLink("Nhóm Chat Cộng Đồng", "@chatc17toolshack", "https://t.me/chatc17toolshack", C17Theme.emerald)
@@ -2567,32 +3514,55 @@ jobs:
 
                               Button {
                                   SoundFX.click()
-                                  app.logout()
+                                  confirmLogout = true
                               } label: {
                                   Label("Đăng Xuất Khỏi Thiết Bị", systemImage: "rectangle.portrait.and.arrow.right")
-                                      .font(.system(size: 15, weight: .heavy))
+                                      .font(.system(size: 15, weight: .black))
                                       .foregroundColor(.white)
                                       .frame(maxWidth: .infinity)
-                                      .padding(.vertical, 14)
-                                      .background(C17Theme.crimson)
-                                      .clipShape(RoundedRectangle(cornerRadius: 14))
+                                      .padding(.vertical, 15)
+                                      .background(
+                                          LinearGradient(colors: [C17Theme.crimson, Color(hex: "#9F1239")], startPoint: .leading, endPoint: .trailing)
+                                      )
+                                      .clipShape(RoundedRectangle(cornerRadius: 15))
+                                      .shadow(color: C17Theme.crimson.opacity(0.4), radius: 10)
                               }
+                              .buttonStyle(NeonGlowButtonStyle())
 
                               Text("© 2026 Bản quyền thuộc sở hữu C17Tools")
                                   .font(.system(size: 12, weight: .medium))
                                   .foregroundColor(C17Theme.textMuted)
-                                  .padding(.top, 8)
+                                  .padding(.top, 4)
+                                  .padding(.bottom, 20)
                           }
                           .padding(16)
                       }
                   }
+                  .alert("Xác nhận đăng xuất", isPresented: $confirmLogout) {
+                      Button("Hủy", role: .cancel) {}
+                      Button("Đăng xuất", role: .destructive) {
+                          app.logout()
+                      }
+                  } message: {
+                      Text("Key sẽ được gỡ khỏi phiên hiện tại. Bạn có thể đăng nhập lại bất cứ lúc nào khi Key còn hạn.")
+                  }
+              }
+
+              private func sectionHeader(_ title: String, icon: String, color: Color) -> some View {
+                  HStack(spacing: 6) {
+                      Image(systemName: icon)
+                          .font(.system(size: 12, weight: .bold))
+                      Text(title)
+                          .font(.system(size: 12, weight: .heavy))
+                  }
+                  .foregroundColor(color)
               }
 
               private func infoRow(_ k: String, _ v: String, _ color: Color) -> some View {
                   HStack {
-                      Text(k).font(.system(size: 14)).foregroundColor(C17Theme.textMuted)
+                      Text(k).font(.system(size: 13.5)).foregroundColor(C17Theme.textMuted)
                       Spacer()
-                      Text(v).font(.system(size: 14, weight: .bold)).foregroundColor(color)
+                      Text(v).font(.system(size: 13.5, weight: .bold)).foregroundColor(color)
                   }
               }
 
@@ -2601,9 +3571,9 @@ jobs:
                       HStack(spacing: 12) {
                           Image(systemName: "paperplane.fill")
                               .foregroundColor(.white)
-                              .frame(width: 36, height: 36)
+                              .frame(width: 38, height: 38)
                               .background(color)
-                              .clipShape(RoundedRectangle(cornerRadius: 10))
+                              .clipShape(RoundedRectangle(cornerRadius: 11))
                           VStack(alignment: .leading, spacing: 2) {
                               Text(title).font(.system(size: 14, weight: .bold)).foregroundColor(.white)
                               Text(sub).font(.system(size: 12)).foregroundColor(C17Theme.textMuted)
@@ -2613,8 +3583,9 @@ jobs:
                               .foregroundColor(C17Theme.textMuted)
                       }
                       .padding(10)
-                      .background(C17Theme.bgTop.opacity(0.65))
-                      .clipShape(RoundedRectangle(cornerRadius: 12))
+                      .background(C17Theme.bgDeep.opacity(0.65))
+                      .clipShape(RoundedRectangle(cornerRadius: 13))
+                      .overlay(RoundedRectangle(cornerRadius: 13).stroke(color.opacity(0.35), lineWidth: 1))
                   }
               }
           }
@@ -2637,10 +3608,9 @@ jobs:
                           .preferredColorScheme(.dark)
                           .onAppear {
                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                                  if let win = UIApplication.shared.connectedScenes
-                                      .compactMap({ $0 as? UIWindowScene })
-                                      .flatMap({ $0.windows })
-                                      .first(where: { $0.isKeyWindow }) {
+                                  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                                  if let win = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow })
+                                      ?? scenes.flatMap({ $0.windows }).first {
                                       C17PiPManager.shared.attachToWindow(win)
                                   }
                               }
