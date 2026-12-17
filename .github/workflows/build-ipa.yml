@@ -1,4 +1,4 @@
-name: Build C17Tools IPA v5.6
+name: Build C17Tools IPA v5.6.1
 
 on:
   workflow_dispatch:
@@ -66,7 +66,35 @@ jobs:
               f.write(swift)
           PYEOF
 
-          # 2. Info.plist
+          # 2. LaunchScreen.storyboard (Native full-screen resolution on all iPhones, zero black bars)
+          cat << 'EOF' > C17ToolsApp/Resources/LaunchScreen.storyboard
+          <?xml version="1.0" encoding="UTF-8"?>
+          <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="21507" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
+              <device id="retina6_12" orientation="portrait" appearance="dark"/>
+              <dependencies>
+                  <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="21505"/>
+                  <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+                  <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+              </dependencies>
+              <scenes>
+                  <scene sceneID="EHf-IW-A2E">
+                      <objects>
+                          <viewController id="01J-lp-oVM" sceneMemberID="viewController">
+                              <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
+                                  <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                                  <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                                  <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
+                                  <color key="backgroundColor" red="0.01960784314" green="0.02745098039" blue="0.05882352941" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+                              </view>
+                          </viewController>
+                          <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
+                      </objects>
+                  </scene>
+              </scenes>
+          </document>
+          EOF
+
+          # 3. Info.plist
           cat << 'EOF' > C17ToolsApp/Resources/Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -87,20 +115,17 @@ jobs:
               <key>CFBundlePackageType</key>
               <string>APPL</string>
               <key>CFBundleShortVersionString</key>
-              <string>5.6.0</string>
+              <string>5.6.1</string>
               <key>CFBundleVersion</key>
-              <string>56</string>
+              <string>57</string>
               <key>LSRequiresIPhoneOS</key>
               <true/>
+              <key>UILaunchStoryboardName</key>
+              <string>LaunchScreen</string>
               <key>UIApplicationSceneManifest</key>
               <dict>
                   <key>UIApplicationSupportsMultipleScenes</key>
                   <false/>
-              </dict>
-              <key>UILaunchScreen</key>
-              <dict>
-                  <key>UIColorName</key>
-                  <string></string>
               </dict>
               <key>UIUserInterfaceStyle</key>
               <string>Dark</string>
@@ -119,7 +144,7 @@ jobs:
           </plist>
           EOF
 
-          # 3. Models.swift
+          # 4. Models.swift
           cat << 'EOF' > C17ToolsApp/Sources/Models.swift
           import SwiftUI
 
@@ -439,7 +464,7 @@ jobs:
           }
           EOF
 
-          # 4. SecurityAndStorage.swift
+          # 5. SecurityAndStorage.swift
           cat << 'EOF' > C17ToolsApp/Sources/SecurityAndStorage.swift
           import Foundation
           import UIKit
@@ -448,7 +473,6 @@ jobs:
           import UserNotifications
           import MachO
 
-          // MARK: - Sideload-safe Security Guard
           enum SecurityGuard {
               static func checkEnvironment() -> String? {
                   let count = _dyld_image_count()
@@ -485,7 +509,6 @@ jobs:
               }
           }
 
-          // MARK: - Keychain Persistent Vault
           enum SessionVault {
               private static let service = "com.c17tools.congnghe.vault.v56"
 
@@ -549,7 +572,6 @@ jobs:
               }
           }
 
-          // MARK: - Sound & Haptics Engine
           final class SoundEngine {
               static let shared = SoundEngine()
               var soundEnabled: Bool {
@@ -602,7 +624,6 @@ jobs:
               }
           }
 
-          // MARK: - Local Notifications Manager
           final class NotificationManager {
               static let shared = NotificationManager()
 
@@ -610,14 +631,6 @@ jobs:
                   UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
                       DispatchQueue.main.async {
                           completion?(granted)
-                      }
-                  }
-              }
-
-              func checkStatus(completion: @escaping (UNAuthorizationStatus) -> Void) {
-                  UNUserNotificationCenter.current().getNotificationSettings { settings in
-                      DispatchQueue.main.async {
-                          completion(settings.authorizationStatus)
                       }
                   }
               }
@@ -632,7 +645,6 @@ jobs:
               }
           }
 
-          // MARK: - Zero-Lag Logo Memory Cache
           final class LogoMemoryCache {
               static let shared = LogoMemoryCache()
               private let cache = NSCache<NSString, UIImage>()
@@ -651,7 +663,7 @@ jobs:
           }
           EOF
 
-          # 5. APIService.swift
+          # 6. APIService.swift
           cat << 'EOF' > C17ToolsApp/Sources/APIService.swift
           import Foundation
           import CryptoKit
@@ -784,7 +796,7 @@ jobs:
                       body["action"] = action
                       body["device_hash"] = SecurityGuard.deviceHash
                       body["device_name"] = SecurityGuard.deviceName
-                      body["app_version"] = "5.6.0"
+                      body["app_version"] = "5.6.1"
                       if let t = token, !t.isEmpty {
                           body["token"] = t
                       }
@@ -793,7 +805,7 @@ jobs:
                       var req = URLRequest(url: url)
                       req.httpMethod = "POST"
                       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                      req.setValue("C17Tools-iOS/5.6", forHTTPHeaderField: "User-Agent")
+                      req.setValue("C17Tools-iOS/5.6.1", forHTTPHeaderField: "User-Agent")
                       req.httpBody = try JSONEncoder().encode(env)
 
                       let (data, response): (Data, URLResponse)
@@ -828,7 +840,7 @@ jobs:
           }
           EOF
 
-          # 6. AppState.swift
+          # 7. AppState.swift
           cat << 'EOF' > C17ToolsApp/Sources/AppState.swift
           import SwiftUI
           import Combine
@@ -848,7 +860,7 @@ jobs:
               @Published var isLoadingGames: Bool = false
 
               @Published var activeGame: GameItem? = nil
-              @Published var selectedMode: String = "hu" // "hu" or "md5"
+              @Published var selectedMode: String = "hu"
               @Published var isBotEnabled: Bool = false
               @Published var isHUDVisible: Bool = true
               @Published var currentPrediction: PredictionData = .standby
@@ -924,7 +936,7 @@ jobs:
                           SessionVault.clearSession()
                       }
                   }
-                  try? await Task.sleep(nanoseconds: 900_000_000)
+                  try? await Task.sleep(nanoseconds: 850_000_000)
                   withAnimation(.easeInOut(duration: 0.35)) {
                       self.isBooting = false
                   }
@@ -1305,11 +1317,10 @@ jobs:
           }
           EOF
 
-          # 7. CyberThemeAndBots.swift
+          # 8. CyberThemeAndBots.swift
           cat << 'EOF' > C17ToolsApp/Sources/CyberThemeAndBots.swift
           import SwiftUI
 
-          // MARK: - 3D Holographic Cyber Stage Background
           struct CyberStage3DBackground: View {
               var accent: Color = Color(hex: "#00F5D4")
               var secondary: Color = Color(hex: "#9B5DE5")
@@ -1326,7 +1337,6 @@ jobs:
                           ])
                           ctx.fill(Path(rect), with: .linearGradient(bgGrad, startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
 
-                          // Soft aurora orbs
                           let orb1 = CGPoint(x: size.width * (0.2 + 0.08 * sin(t * 0.45)), y: size.height * 0.16)
                           let orb2 = CGPoint(x: size.width * (0.82 + 0.07 * cos(t * 0.35)), y: size.height * 0.78)
                           ctx.fill(
@@ -1338,7 +1348,6 @@ jobs:
                               with: .radialGradient(Gradient(colors: [secondary.opacity(0.18), .clear]), center: orb2, startRadius: 10, endRadius: 180)
                           )
 
-                          // 3D Perspective Horizon Grid
                           let horizonY = size.height * 0.62
                           let vanishX = size.width * 0.5
                           var gridPath = Path()
@@ -1362,7 +1371,6 @@ jobs:
               }
           }
 
-          // MARK: - Angular Sci-Fi Neon Bevel Frame
           struct SciFiBevelFrameShape: Shape {
               var cut: CGFloat = 12
               func path(in rect: CGRect) -> Path {
@@ -1380,7 +1388,6 @@ jobs:
               }
           }
 
-          // MARK: - 6 Distinct Custom Vector Mecha Bots
           struct CyberMechaBotArtView: View {
               let zone: GameZone
               var size: CGFloat = 76
@@ -1395,7 +1402,6 @@ jobs:
                       let secondary = zone.secondaryNeon
                       let glowAlpha: Double = isActive ? 0.95 : 0.35
 
-                      // Halo Aura
                       let aura = Path(ellipseIn: CGRect(x: w * 0.08, y: h * 0.1, width: w * 0.84, height: h * 0.8))
                       ctx.fill(aura, with: .radialGradient(
                           Gradient(colors: [primary.opacity(isActive ? 0.32 : 0.1), .clear]),
@@ -1404,11 +1410,9 @@ jobs:
                           endRadius: w * 0.45
                       ))
 
-                      // Distinct Headgear / Crest per Zone
                       var crest = Path()
                       switch zone {
                       case .taixiu:
-                          // Cyber Neko Ears
                           crest.move(to: CGPoint(x: cx - w * 0.28, y: h * 0.34))
                           crest.addLine(to: CGPoint(x: cx - w * 0.34, y: h * 0.10))
                           crest.addLine(to: CGPoint(x: cx - w * 0.10, y: h * 0.24))
@@ -1418,7 +1422,6 @@ jobs:
                           crest.addLine(to: CGPoint(x: cx + w * 0.10, y: h * 0.24))
                           crest.closeSubpath()
                       case .baccarat:
-                          // Royal Empress Crown
                           crest.move(to: CGPoint(x: cx - w * 0.26, y: h * 0.26))
                           crest.addLine(to: CGPoint(x: cx - w * 0.20, y: h * 0.10))
                           crest.addLine(to: CGPoint(x: cx - w * 0.08, y: h * 0.20))
@@ -1428,7 +1431,6 @@ jobs:
                           crest.addLine(to: CGPoint(x: cx + w * 0.26, y: h * 0.26))
                           crest.closeSubpath()
                       case .xocdiaSicbo:
-                          // Samurai Shogun Horns
                           crest.move(to: CGPoint(x: cx, y: h * 0.25))
                           crest.addLine(to: CGPoint(x: cx - w * 0.38, y: h * 0.09))
                           crest.addLine(to: CGPoint(x: cx - w * 0.14, y: h * 0.28))
@@ -1438,7 +1440,6 @@ jobs:
                           crest.addLine(to: CGPoint(x: cx + w * 0.14, y: h * 0.28))
                           crest.closeSubpath()
                       case .quayhu:
-                          // Valkyrie Wings
                           crest.move(to: CGPoint(x: cx - w * 0.28, y: h * 0.38))
                           crest.addLine(to: CGPoint(x: cx - w * 0.44, y: h * 0.14))
                           crest.addLine(to: CGPoint(x: cx - w * 0.22, y: h * 0.24))
@@ -1448,19 +1449,16 @@ jobs:
                           crest.addLine(to: CGPoint(x: cx + w * 0.22, y: h * 0.24))
                           crest.closeSubpath()
                       case .dabong:
-                          // Striker Aero Fin
                           crest.move(to: CGPoint(x: cx, y: h * 0.06))
                           crest.addLine(to: CGPoint(x: cx + w * 0.12, y: h * 0.26))
                           crest.addLine(to: CGPoint(x: cx - w * 0.12, y: h * 0.26))
                           crest.closeSubpath()
                       case .other:
-                          // Oracle Twin Antennae
                           crest.addRoundedRect(in: CGRect(x: cx - w * 0.24, y: h * 0.08, width: 4, height: h * 0.18), cornerSize: CGSize(width: 2, height: 2))
                           crest.addRoundedRect(in: CGRect(x: cx + w * 0.20, y: h * 0.08, width: 4, height: h * 0.18), cornerSize: CGSize(width: 2, height: 2))
                       }
                       ctx.fill(crest, with: .linearGradient(Gradient(colors: [primary, secondary]), startPoint: .zero, endPoint: CGPoint(x: w, y: h)))
 
-                      // Shoulders / Armored Torso
                       var torso = Path()
                       torso.move(to: CGPoint(x: cx - w * 0.32, y: h * 0.90))
                       torso.addLine(to: CGPoint(x: cx - w * 0.24, y: h * 0.66))
@@ -1474,11 +1472,9 @@ jobs:
                       ))
                       ctx.stroke(torso, with: .color(primary.opacity(glowAlpha)), lineWidth: 1.5)
 
-                      // Chest Core Crystal
                       let core = Path(ellipseIn: CGRect(x: cx - 5, y: h * 0.74, width: 10, height: 10))
                       ctx.fill(core, with: .color(primary.opacity(glowAlpha)))
 
-                      // Mecha Helmet Shell
                       let helmetRect = CGRect(x: cx - w * 0.27, y: h * 0.22, width: w * 0.54, height: h * 0.44)
                       let helmet = Path(roundedRect: helmetRect, cornerRadius: w * 0.20)
                       ctx.fill(helmet, with: .linearGradient(
@@ -1488,12 +1484,10 @@ jobs:
                       ))
                       ctx.stroke(helmet, with: .color(primary.opacity(glowAlpha)), lineWidth: 1.8)
 
-                      // Dark Glossy Visor
                       let visorRect = CGRect(x: cx - w * 0.21, y: h * 0.32, width: w * 0.42, height: h * 0.22)
                       let visor = Path(roundedRect: visorRect, cornerRadius: w * 0.10)
                       ctx.fill(visor, with: .color(Color(hex: "#0B0E18")))
 
-                      // Glowing Eyes
                       let eyeL = Path(ellipseIn: CGRect(x: cx - w * 0.13, y: h * 0.39, width: w * 0.08, height: h * 0.08))
                       let eyeR = Path(ellipseIn: CGRect(x: cx + w * 0.05, y: h * 0.39, width: w * 0.08, height: h * 0.08))
                       ctx.fill(eyeL, with: .color(primary.opacity(glowAlpha)))
@@ -1503,7 +1497,6 @@ jobs:
               }
           }
 
-          // MARK: - Cached Async Game Logo
           struct CachedGameLogoView: View {
               let urlString: String
               let fallbackZone: GameZone
@@ -1566,7 +1559,6 @@ jobs:
               }
           }
 
-          // MARK: - Custom Neon Glass Power Switch
           struct CyberPowerSwitch: View {
               let isOn: Bool
               let accent: Color
@@ -1593,7 +1585,7 @@ jobs:
           }
           EOF
 
-          # 8. OverlayHUDManager.swift
+          # 9. OverlayHUDManager.swift
           cat << 'EOF' > C17ToolsApp/Sources/OverlayHUDManager.swift
           import SwiftUI
           import UIKit
@@ -1639,10 +1631,8 @@ jobs:
           final class OverlayHUDManager {
               static let shared = OverlayHUDManager()
               private var overlayWindow: PassThroughWindow?
-              private var hudPosition: CGPoint = CGPoint(x: UIScreen.main.bounds.width * 0.5, y: 170)
 
               func resetPosition() {
-                  hudPosition = CGPoint(x: UIScreen.main.bounds.width * 0.5, y: 170)
                   NotificationCenter.default.post(name: NSNotification.Name("C17ResetHUDPosition"), object: nil)
               }
 
@@ -1719,7 +1709,6 @@ jobs:
                           .zIndex(2)
 
                       VStack(alignment: .leading, spacing: 5) {
-                          // Header strip
                           HStack(spacing: 6) {
                               Text("C17Tools")
                                   .font(.system(size: 11, weight: .black, design: .rounded))
@@ -1749,14 +1738,12 @@ jobs:
                               }
                           }
 
-                          // Strictly Phiên / Dự đoán / Tỉ lệ
                           VStack(alignment: .leading, spacing: 3) {
                               hudRow(label: "Phiên:", value: "#\(state.currentPrediction.phien)", valueColor: .white)
                               hudRow(label: "Dự đoán:", value: state.currentPrediction.duDoan, valueColor: zone.primaryNeon, bold: true)
                               hudRow(label: "Tỉ lệ:", value: state.currentPrediction.tiLe, valueColor: Color(hex: "#FFD166"), bold: true)
                           }
 
-                          // Baccarat 12-bead LED Road
                           if zone == .baccarat, let tbl = state.selectedBcrTable, !tbl.history.isEmpty {
                               HStack(spacing: 3) {
                                   ForEach(Array(tbl.history.suffix(12).enumerated()), id: \.offset) { _, item in
@@ -1801,14 +1788,14 @@ jobs:
 
               private func beadColor(_ s: String) -> Color {
                   let up = s.uppercased()
-                  if up.hasPrefix("B") || up.contains("CON") == false && up.contains("CÁI") { return Color(hex: "#FF3B6B") }
+                  if up.hasPrefix("B") || (!up.contains("CON") && up.contains("CÁI")) { return Color(hex: "#FF3B6B") }
                   if up.hasPrefix("P") || up.contains("CON") { return Color(hex: "#38B6FF") }
                   return Color(hex: "#00F5A0")
               }
           }
           EOF
 
-          # 9. GameControlSheet.swift (v5.6 COMPLETELY REDESIGNED PRO UI)
+          # 10. GameControlSheet.swift
           cat << 'EOF' > C17ToolsApp/Sources/GameControlSheet.swift
           import SwiftUI
 
@@ -1866,7 +1853,6 @@ jobs:
                   }
               }
 
-              // MARK: - Top Bar
               private var topGrabberAndClose: some View {
                   HStack {
                       HStack(spacing: 6) {
@@ -1899,7 +1885,6 @@ jobs:
                   }
               }
 
-              // MARK: - Clean Hero Header Card (Zero Messy Names)
               private var heroHeaderCard: some View {
                   HStack(spacing: 14) {
                       CachedGameLogoView(urlString: game.logoUrl, fallbackZone: zone, size: 64)
@@ -1959,7 +1944,6 @@ jobs:
                   )
               }
 
-              // MARK: - Live Bot Showcase Stage
               private var liveBotPreviewStage: some View {
                   VStack(spacing: 10) {
                       HStack {
@@ -2051,7 +2035,6 @@ jobs:
                   }
               }
 
-              // MARK: - Power Core ON/OFF Dock
               private var powerCoreDockCard: some View {
                   Button {
                       state.setBotEnabled(!isThisGameActive, for: game)
@@ -2071,9 +2054,12 @@ jobs:
                               Text(isThisGameActive ? "BOT AI ĐANG HOẠT ĐỘNG" : "BẬT BOT DỰ ĐOÁN AI")
                                   .font(.system(size: 15, weight: .black, design: .rounded))
                                   .foregroundColor(.white)
+                                  .lineLimit(1)
+                                  .minimumScaleFactor(0.85)
                               Text(isThisGameActive ? "HUD nổi đã sẵn sàng trên màn hình" : "Chạm để kích hoạt khung Bot Neon")
                                   .font(.system(size: 12, weight: .medium))
                                   .foregroundColor(.white.opacity(0.62))
+                                  .lineLimit(1)
                           }
 
                           Spacer()
@@ -2105,7 +2091,6 @@ jobs:
                   .buttonStyle(.plain)
               }
 
-              // MARK: - Segmented Hũ / MD5 Switcher
               private var modeSelectorCard: some View {
                   VStack(alignment: .leading, spacing: 8) {
                       Text("CHẾ ĐỘ PHÂN TÍCH CẦU")
@@ -2152,7 +2137,6 @@ jobs:
                   .buttonStyle(.plain)
               }
 
-              // MARK: - High-Craft Primary & Secondary Action Buttons
               private var actionButtonsDock: some View {
                   VStack(spacing: 10) {
                       if zone == .baccarat {
@@ -2214,7 +2198,6 @@ jobs:
                           .buttonStyle(.plain)
                       }
 
-                      // Secondary Frosted Utility Row
                       HStack(spacing: 10) {
                           Button {
                               SoundEngine.shared.tap()
@@ -2261,7 +2244,6 @@ jobs:
                   }
               }
 
-              // MARK: - Inline HUD Customizer Drawer
               private var hudCustomizerDrawer: some View {
                   VStack(alignment: .leading, spacing: 12) {
                       HStack {
@@ -2312,7 +2294,6 @@ jobs:
                   .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(zone.primaryNeon.opacity(0.35), lineWidth: 1))
               }
 
-              // MARK: - 3-Step Visual Triple-Tap Guide
               private var tripleTapVisualGuideCard: some View {
                   VStack(alignment: .leading, spacing: 10) {
                       HStack(spacing: 6) {
@@ -2377,7 +2358,7 @@ jobs:
           }
           EOF
 
-          # 10. BaccaratAndWebView.swift
+          # 11. BaccaratAndWebView.swift
           cat << 'EOF' > C17ToolsApp/Sources/BaccaratAndWebView.swift
           import SwiftUI
           import WebKit
@@ -2447,7 +2428,6 @@ jobs:
                           .padding(.horizontal, 16)
                           .padding(.top, 14)
 
-                          // Search bar
                           HStack(spacing: 8) {
                               Image(systemName: "magnifyingglass")
                                   .foregroundColor(.white.opacity(0.5))
@@ -2460,7 +2440,6 @@ jobs:
                           .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.08)))
                           .padding(.horizontal, 16)
 
-                          // Filter pills
                           ScrollView(.horizontal, showsIndicators: false) {
                               HStack(spacing: 8) {
                                   ForEach(BCRFilter.allCases) { f in
@@ -2576,7 +2555,6 @@ jobs:
               }
           }
 
-          // MARK: - Full-Screen Game WebView with Ultra-Slim Floating Bar
           struct GameWebViewContainer: View {
               @ObservedObject private var state = AppState.shared
               @Environment(\.dismiss) private var dismiss
@@ -2593,7 +2571,6 @@ jobs:
                               .ignoresSafeArea(edges: .bottom)
                       }
 
-                      // Ultra-slim floating pill bar
                       HStack(spacing: 10) {
                           Button {
                               SoundEngine.shared.tap()
@@ -2676,11 +2653,10 @@ jobs:
           }
           EOF
 
-          # 11. MainViews.swift
+          # 12. MainViews.swift
           cat << 'EOF' > C17ToolsApp/Sources/MainViews.swift
           import SwiftUI
 
-          // MARK: - Root Container
           struct RootView: View {
               @ObservedObject private var state = AppState.shared
 
@@ -2712,7 +2688,6 @@ jobs:
               }
           }
 
-          // MARK: - Cyber Splash
           struct CyberSplashView: View {
               var body: some View {
                   ZStack {
@@ -2723,7 +2698,7 @@ jobs:
                               .font(.system(size: 26, weight: .black, design: .rounded))
                               .foregroundStyle(LinearGradient(colors: [Color(hex: "#00F5D4"), Color(hex: "#FF2E93")], startPoint: .leading, endPoint: .trailing))
                           ProgressView().tint(Color(hex: "#00F5D4"))
-                          Text("Đang khởi tạo động cơ AI v5.6...")
+                          Text("Đang khởi tạo động cơ AI v5.6.1...")
                               .font(.system(size: 12.5, weight: .medium))
                               .foregroundColor(.white.opacity(0.65))
                       }
@@ -2731,7 +2706,6 @@ jobs:
               }
           }
 
-          // MARK: - Key Login Screen
           struct KeyLoginView: View {
               @ObservedObject private var state = AppState.shared
               @State private var keyInput: String = ""
@@ -2743,40 +2717,46 @@ jobs:
 
                       ScrollView(showsIndicators: false) {
                           VStack(spacing: 22) {
-                              Spacer(minLength: 40)
-
                               ZStack {
                                   Circle()
                                       .fill(Color(hex: "#0D1326"))
-                                      .frame(width: 96, height: 96)
+                                      .frame(width: 92, height: 92)
                                       .overlay(
                                           Circle().stroke(
                                               LinearGradient(colors: [Color(hex: "#00F5D4"), Color(hex: "#FF2E93")], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                              lineWidth: 2.5
+                                              lineWidth: 2.4
                                           )
                                       )
                                   Image(systemName: "cpu.fill")
-                                      .font(.system(size: 40, weight: .bold))
+                                      .font(.system(size: 38, weight: .bold))
                                       .foregroundStyle(LinearGradient(colors: [Color(hex: "#00F5D4"), Color(hex: "#FF2E93")], startPoint: .top, endPoint: .bottom))
                               }
                               .shadow(color: Color(hex: "#00F5D4").opacity(0.4), radius: 16)
+                              .padding(.top, 56)
 
                               VStack(spacing: 6) {
                                   Text("C17Tools - Công Nghệ")
-                                      .font(.system(size: 28, weight: .black, design: .rounded))
+                                      .font(.system(size: 27, weight: .black, design: .rounded))
                                       .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "#00F5D4")], startPoint: .leading, endPoint: .trailing))
-                                  Text("AI MOD ENGINE • ZERO-TRUST SECURITY • v5.6")
+                                      .lineLimit(1)
+                                      .minimumScaleFactor(0.75)
+
+                                  Text("AI MOD ENGINE • ZERO-TRUST • v5.6.1")
                                       .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                      .tracking(1.1)
-                                      .foregroundColor(Color(hex: "#00F5D4").opacity(0.8))
+                                      .tracking(1.0)
+                                      .foregroundColor(Color(hex: "#00F5D4").opacity(0.82))
+                                      .lineLimit(1)
+                                      .minimumScaleFactor(0.75)
                               }
 
                               VStack(alignment: .leading, spacing: 14) {
-                                  HStack {
+                                  HStack(spacing: 8) {
                                       Label("KÍCH HOẠT BẢN QUYỀN KEY", systemImage: "key.radiowaves.forward.fill")
                                           .font(.system(size: 12.5, weight: .black, design: .rounded))
                                           .foregroundColor(.white)
-                                      Spacer()
+                                          .lineLimit(1)
+                                          .minimumScaleFactor(0.8)
+                                      Spacer(minLength: 4)
                                       Text("AES-256")
                                           .font(.system(size: 10, weight: .black, design: .monospaced))
                                           .foregroundColor(Color(hex: "#00F5A0"))
@@ -2788,11 +2768,11 @@ jobs:
                                   HStack(spacing: 8) {
                                       Image(systemName: "lock.shield.fill")
                                           .foregroundColor(Color(hex: "#9B5DE5"))
-                                      TextField("Nhập mã Key (VD: C17TOOLS-...)", text: $keyInput)
+                                      TextField("Nhập mã Key C17Tools...", text: $keyInput)
                                           .textInputAutocapitalization(.characters)
                                           .autocorrectionDisabled()
                                           .foregroundColor(.white)
-                                          .font(.system(size: 14.5, weight: .bold, design: .monospaced))
+                                          .font(.system(size: 14, weight: .bold, design: .monospaced))
                                       Button {
                                           SoundEngine.shared.tap()
                                           if let clip = UIPasteboard.general.string {
@@ -2838,12 +2818,14 @@ jobs:
                                   }
                                   .disabled(isSubmitting)
 
-                                  HStack {
+                                  HStack(spacing: 6) {
                                       Image(systemName: "iphone")
                                           .foregroundColor(.white.opacity(0.5))
-                                      Text("ID Thiết Bị: \(String(SecurityGuard.deviceHash.prefix(16)))...")
+                                      Text("ID: \(String(SecurityGuard.deviceHash.prefix(16)))...")
                                           .font(.system(size: 11.5, design: .monospaced))
-                                          .foregroundColor(.white.opacity(0.6))
+                                          .foregroundColor(.white.opacity(0.65))
+                                          .lineLimit(1)
+                                          .minimumScaleFactor(0.8)
                                       Spacer()
                                       Button {
                                           UIPasteboard.general.string = SecurityGuard.deviceHash
@@ -2866,6 +2848,7 @@ jobs:
                                   .font(.system(size: 11.5, weight: .medium))
                                   .foregroundColor(.white.opacity(0.4))
                                   .padding(.top, 12)
+                                  .padding(.bottom, 24)
                           }
                           .padding(.horizontal, 20)
                       }
@@ -2873,7 +2856,6 @@ jobs:
               }
           }
 
-          // MARK: - Main Tab Container
           struct MainTabContainer: View {
               @ObservedObject private var state = AppState.shared
               @State private var tab: Int = 0
@@ -2893,7 +2875,6 @@ jobs:
                       }
                       .padding(.bottom, 74)
 
-                      // Floating Cyber Tab Bar
                       HStack(spacing: 0) {
                           tabBtn(idx: 0, title: "Cổng Game", icon: "gamecontroller.fill")
                           tabBtn(idx: 1, title: "Hướng Dẫn", icon: "book.closed.fill")
@@ -2935,14 +2916,12 @@ jobs:
               }
           }
 
-          // MARK: - Games Home View (6 Separated Zones)
           struct GamesHomeView: View {
               @ObservedObject private var state = AppState.shared
               private let cols = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
               var body: some View {
                   VStack(spacing: 12) {
-                      // Top Header
                       HStack {
                           VStack(alignment: .leading, spacing: 2) {
                               Text("C17Tools - Công Nghệ")
@@ -2971,7 +2950,6 @@ jobs:
                       .padding(.horizontal, 16)
                       .padding(.top, 8)
 
-                      // Search Bar
                       HStack(spacing: 8) {
                           Image(systemName: "magnifyingglass")
                               .foregroundColor(.white.opacity(0.45))
@@ -2985,7 +2963,6 @@ jobs:
                       .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.1), lineWidth: 1))
                       .padding(.horizontal, 16)
 
-                      // 6 Zone Chips
                       ScrollView(.horizontal, showsIndicators: false) {
                           HStack(spacing: 8) {
                               ForEach(GameZone.allCases) { zone in
@@ -3018,7 +2995,6 @@ jobs:
                           .padding(.horizontal, 16)
                       }
 
-                      // Game Grid
                       ScrollView(showsIndicators: false) {
                           if state.filteredGames.isEmpty {
                               VStack(spacing: 10) {
@@ -3096,7 +3072,6 @@ jobs:
               }
           }
 
-          // MARK: - Full User Guide Tab
           struct UserGuideView: View {
               private let steps: [(String, String, String)] = [
                   ("1. Chọn khu vực & Cổng Game", "Chọn đúng khu vực (Tài Xỉu, Baccarat, Xóc Đĩa, Quay Hũ, Đá Bóng) rồi nhấn vào cổng Game bạn muốn chơi.", "gamecontroller.fill"),
@@ -3150,7 +3125,6 @@ jobs:
               }
           }
 
-          // MARK: - Settings & Telegram Support Tab
           struct SettingsView: View {
               @ObservedObject private var state = AppState.shared
               @State private var soundOn = SoundEngine.shared.soundEnabled
@@ -3165,7 +3139,6 @@ jobs:
                               .frame(maxWidth: .infinity, alignment: .leading)
                               .padding(.top, 8)
 
-                          // License Card
                           if let s = state.session {
                               VStack(alignment: .leading, spacing: 8) {
                                   HStack {
@@ -3192,7 +3165,6 @@ jobs:
                               .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(hex: "#00F5A0").opacity(0.4), lineWidth: 1.2))
                           }
 
-                          // Audio / Haptics
                           VStack(spacing: 12) {
                               Toggle(isOn: $soundOn) {
                                   Label("Âm thanh thao tác", systemImage: "speaker.wave.2.fill")
@@ -3214,7 +3186,6 @@ jobs:
                           .background(RoundedRectangle(cornerRadius: 18).fill(Color(hex: "#0D1326").opacity(0.88)))
                           .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color.white.opacity(0.1), lineWidth: 1))
 
-                          // Telegram Official Support
                           VStack(alignment: .leading, spacing: 10) {
                               Text("CỘNG ĐỒNG & HỖ TRỢ TELEGRAM")
                                   .font(.system(size: 11.5, weight: .black))
@@ -3229,7 +3200,6 @@ jobs:
                           .background(RoundedRectangle(cornerRadius: 18).fill(Color(hex: "#0D1326").opacity(0.88)))
                           .overlay(RoundedRectangle(cornerRadius: 18).stroke(Color(hex: "#00D9FF").opacity(0.35), lineWidth: 1))
 
-                          // Logout
                           Button {
                               SoundEngine.shared.tap()
                               state.logout()
@@ -3244,7 +3214,7 @@ jobs:
                           }
                           .buttonStyle(.plain)
 
-                          Text("© 2026 Bản quyền thuộc sở hữu C17Tools • v5.6.0")
+                          Text("© 2026 Bản quyền thuộc sở hữu C17Tools • v5.6.1")
                               .font(.system(size: 11.5, weight: .medium))
                               .foregroundColor(.white.opacity(0.45))
                               .padding(.top, 6)
@@ -3289,7 +3259,6 @@ jobs:
               }
           }
 
-          // MARK: - Safe-Area Notice Banner Overlay
           struct NoticeOverlayContainer: View {
               @ObservedObject private var state = AppState.shared
 
@@ -3327,7 +3296,7 @@ jobs:
           }
           EOF
 
-          # 12. C17ToolsApp.swift
+          # 13. C17ToolsApp.swift
           cat << 'EOF' > C17ToolsApp/Sources/C17ToolsApp.swift
           import SwiftUI
 
@@ -3341,7 +3310,7 @@ jobs:
           }
           EOF
 
-          # 13. project.yml for XcodeGen
+          # 14. project.yml for XcodeGen
           cat << 'EOF' > C17ToolsApp/project.yml
           name: C17Tools
           options:
@@ -3355,17 +3324,19 @@ jobs:
               deploymentTarget: "15.0"
               sources:
                 - path: Sources
+                - path: Resources/LaunchScreen.storyboard
               info:
                 path: Resources/Info.plist
               settings:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.c17tools.congnghe
-                  MARKETING_VERSION: "5.6.0"
-                  CURRENT_PROJECT_VERSION: "56"
+                  MARKETING_VERSION: "5.6.1"
+                  CURRENT_PROJECT_VERSION: "57"
+                  TARGETED_DEVICE_FAMILY: "1,2"
                   SWIFT_VERSION: "5.0"
                   CODE_SIGNING_ALLOWED: "NO"
                   CODE_SIGNING_REQUIRED: "NO"
-                  CODE_SIGN_IDENTITY: ""
+                  CODE_SIGNING_IDENTITY: ""
                   DEVELOPMENT_TEAM: ""
           EOF
 
@@ -3382,15 +3353,15 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_IDENTITY="" \
             clean build
 
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/C17Tools.app Payload/
-          zip -qry ../C17Tools_CongNghe_v5_6.ipa Payload
+          zip -qry ../C17Tools_CongNghe_v5_6_1.ipa Payload
 
-      - name: Upload C17Tools v5.6 IPA Artifact
+      - name: Upload C17Tools v5.6.1 IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C17Tools_CongNghe_v5_6
-          path: C17Tools_CongNghe_v5_6.ipa
+          name: C17Tools_CongNghe_v5_6_1
+          path: C17Tools_CongNghe_v5_6_1.ipa
