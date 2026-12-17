@@ -1,4 +1,4 @@
-name: Build C17Tools - Cong Nghe IPA v5.1
+name: Build C17Tools - Cong Nghe IPA v5.2
 
 on:
   workflow_dispatch:
@@ -85,8 +85,8 @@ jobs:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.c17tools.congnghe.hud
                   PRODUCT_NAME: C17ToolsHUD
-                  MARKETING_VERSION: "5.1.0"
-                  CURRENT_PROJECT_VERSION: "510"
+                  MARKETING_VERSION: "5.2.0"
+                  CURRENT_PROJECT_VERSION: "520"
                   TARGETED_DEVICE_FAMILY: "1,2"
                   INFOPLIST_KEY_CFBundleDisplayName: "C17Tools - Công Nghệ"
                   INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -211,6 +211,10 @@ jobs:
               ) -> some View {
                   modifier(NeonGlassCard(cornerRadius: cornerRadius, ledColors: ledColors, lineWidth: lineWidth))
               }
+
+              func hideKeyboard() {
+                  UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+              }
           }
 
           struct Cyber3DBackground: View {
@@ -302,7 +306,7 @@ jobs:
                               .shadow(color: C17Theme.cyan.opacity(0.75), radius: 10, x: 0, y: 0)
                       }
                       if showSubtitle {
-                          Text("AI MOD ENGINE • ZERO-TRUST SECURITY • v5.1")
+                          Text("AI MOD ENGINE • ZERO-TRUST SECURITY • v5.2")
                               .font(.system(size: 10, weight: .bold, design: .monospaced))
                               .tracking(2.0)
                               .foregroundColor(C17Theme.cyan.opacity(0.85))
@@ -429,7 +433,7 @@ jobs:
               }
           }
 
-          // MARK: - 3. AUTOMATIC NEON NOTICE SYSTEM
+          // MARK: - 3. AUTOMATIC NEON NOTICE SYSTEM (SAFE-AREA FIXED & HIGH CONTRAST)
           enum NoticeStyle {
               case success, error, warning, info, newGame
 
@@ -508,7 +512,7 @@ jobs:
                           HStack(spacing: 12) {
                               ZStack {
                                   Circle()
-                                      .fill(notice.style.accent.opacity(0.22))
+                                      .fill(notice.style.accent.opacity(0.26))
                                       .frame(width: 36, height: 36)
                                   Image(systemName: notice.style.icon)
                                       .font(.system(size: 16, weight: .bold))
@@ -516,13 +520,13 @@ jobs:
                               }
                               VStack(alignment: .leading, spacing: 2) {
                                   Text(notice.title)
-                                      .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                      .font(.system(size: 13.5, weight: .heavy, design: .rounded))
                                       .foregroundColor(.white)
                                       .lineLimit(1)
                                   Text(notice.message)
-                                      .font(.system(size: 11.5, weight: .medium))
-                                      .foregroundColor(.white.opacity(0.86))
-                                      .lineLimit(2)
+                                      .font(.system(size: 12, weight: .semibold))
+                                      .foregroundColor(.white.opacity(0.92))
+                                      .lineLimit(3)
                               }
                               Spacer(minLength: 4)
                               Button {
@@ -530,23 +534,24 @@ jobs:
                               } label: {
                                   Image(systemName: "xmark")
                                       .font(.system(size: 11, weight: .bold))
-                                      .foregroundColor(.white.opacity(0.6))
+                                      .foregroundColor(.white.opacity(0.75))
                                       .padding(6)
                               }
                           }
                           .padding(.horizontal, 14)
-                          .padding(.vertical, 10)
-                          .neonGlassCard(
-                              cornerRadius: 16,
-                              ledColors: [notice.style.accent, C17Theme.cyan, notice.style.accent],
-                              lineWidth: 1.5
+                          .padding(.vertical, 11)
+                          .background(
+                              RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                  .fill(Color(red: 0.05, green: 0.08, blue: 0.18).opacity(0.94))
                           )
+                          .modifier(AnimatedLEDBorder(cornerRadius: 16, lineWidth: 1.8, colors: [notice.style.accent, C17Theme.cyan, notice.style.accent], glowRadius: 10))
+                          .shadow(color: Color.black.opacity(0.65), radius: 14, y: 6)
                           .transition(.move(edge: .top).combined(with: .opacity))
                       }
                       Spacer()
                   }
                   .padding(.horizontal, 14)
-                  .padding(.top, 8)
+                  .padding(.top, 12)
                   .allowsHitTesting(!manager.activeNotices.isEmpty)
               }
           }
@@ -604,9 +609,10 @@ jobs:
               }
           }
 
-          // MARK: - 5. SECURITY GUARD, HARDWARE FINGERPRINT & KEYCHAIN
+          // MARK: - 5. SECURITY GUARD (ZERO FALSE POSITIVES ON CLEAN / SIDELOADED IPHONES)
           enum SecurityGuard {
               static func auditEnvironment() -> String? {
+                  // 1. Safe sysctl P_TRACED check
                   var info = kinfo_proc()
                   var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
                   var size = MemoryLayout<kinfo_proc>.stride
@@ -615,20 +621,31 @@ jobs:
                           return "Phát hiện trình gỡ lỗi (Debugger)"
                       }
                   }
-                  let suspicious = ["frida", "cycript", "substrate", "substitute", "ellekit", "shadow", "sslkill", "flex", "igamegod", "satella"]
+
+                  // 2. Scan ONLY non-Apple-system injected crack dylibs (skips /System/Library and /usr/lib!)
+                  let realCrackLibs = [
+                      "frida", "cycript", "mobilesubstrate", "libsubstrate",
+                      "ellekit", "sslkillswitch", "igamegod", "satella",
+                      "cynject", "libhooker", "libflex", "flexing"
+                  ]
                   let count = _dyld_image_count()
                   for i in 0..<count {
-                      if let cname = _dyld_get_image_name(i) {
-                          let lower = String(cString: cname).lowercased()
-                          for bad in suspicious where lower.contains(bad) {
-                              return "Phát hiện công cụ can thiệp bộ nhớ"
-                          }
+                      guard let cname = _dyld_get_image_name(i) else { continue }
+                      let fullPath = String(cString: cname)
+                      if fullPath.hasPrefix("/System/Library/") || fullPath.hasPrefix("/usr/lib/") || fullPath.hasPrefix("/Developer/") {
+                          continue
+                      }
+                      let fileName = (fullPath as NSString).lastPathComponent.lowercased()
+                      for bad in realCrackLibs where fileName.contains(bad) {
+                          return "Phát hiện thư viện can thiệp (\(fileName))"
                       }
                   }
+
+                  // 3. Detect active MITM HTTP Proxy
                   if let proxySettings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] {
                       let httpEnable = (proxySettings[kCFNetworkProxiesHTTPEnable as String] as? Int) ?? 0
                       if httpEnable == 1 {
-                          return "Phát hiện Proxy chặn gói tin (MITM)"
+                          return "Phát hiện Proxy chặn gói tin (MITM). Hãy tắt Proxy Wi-Fi."
                       }
                   }
                   return nil
@@ -745,7 +762,7 @@ jobs:
               }
           }
 
-          // MARK: - 7. DATA MODELS (GAMES + KEY + BACCARAT TABLES)
+          // MARK: - 7. DATA MODELS
           struct SyncedGame: Identifiable, Codable, Equatable {
               var id: String { gameKey }
               let gameKey: String
@@ -857,7 +874,21 @@ jobs:
               var updatedAt: Date = Date()
           }
 
-          // MARK: - 8. ZERO-TRUST ENCRYPTED TRANSPORT
+          // MARK: - 8. SERIALIZED ZERO-TRUST ENCRYPTED TRANSPORT (ZERO ROLLING-TOKEN RACE)
+          actor RequestSerialQueue {
+              private var lastTask: Task<Void, Never>?
+
+              func run<T>(_ operation: @escaping () async throws -> T) async throws -> T {
+                  let previous = lastTask
+                  let current = Task<T, Error> {
+                      await previous?.value
+                      return try await operation()
+                  }
+                  lastTask = Task { _ = try? await current.value }
+                  return try await current.value
+              }
+          }
+
           actor SessionVault {
               var sessionId: String = ""
               var rollingToken: String = ""
@@ -906,6 +937,7 @@ jobs:
           final class SecureTransport {
               static let shared = SecureTransport()
               let vault = SessionVault()
+              private let serialQueue = RequestSerialQueue()
               private let session: URLSession
 
               private init() {
@@ -926,6 +958,12 @@ jobs:
               }
 
               func postEncrypted(action: String, payload: [String: Any], useSessionKeys: Bool = true) async throws -> [String: Any] {
+                  return try await serialQueue.run {
+                      try await self.performPostEncrypted(action: action, payload: payload, useSessionKeys: useSessionKeys)
+                  }
+              }
+
+              private func performPostEncrypted(action: String, payload: [String: Any], useSessionKeys: Bool) async throws -> [String: Any] {
                   if let issue = SecurityGuard.auditEnvironment() {
                       throw NSError(domain: "C17Sec", code: 999, userInfo: [NSLocalizedDescriptionKey: issue])
                   }
@@ -948,7 +986,7 @@ jobs:
                   bodyDict["device_hash"] = SecurityGuard.deviceHash()
                   bodyDict["device_name"] = "\(UIDevice.current.name) (\(SecurityGuard.deviceModelIdentifier()))"
                   bodyDict["ios_version"] = UIDevice.current.systemVersion
-                  bodyDict["app_version"] = "5.1.0"
+                  bodyDict["app_version"] = "5.2.0"
                   bodyDict["challenge"] = challenge
                   if !rToken.isEmpty && useSessionKeys {
                       bodyDict["rolling_token"] = rToken
@@ -975,9 +1013,11 @@ jobs:
                   req.setValue(Data(mac).hexString, forHTTPHeaderField: "X-C17-Sig")
 
                   let (respData, httpResp) = try await session.data(for: req)
-                  guard let http = httpResp as? HTTPURLResponse,
-                        let json = try JSONSerialization.jsonObject(with: respData) as? [String: Any] else {
+                  guard let http = httpResp as? HTTPURLResponse else {
                       throw NSError(domain: "C17Net", code: -2, userInfo: [NSLocalizedDescriptionKey: "Phản hồi máy chủ không hợp lệ"])
+                  }
+                  guard let json = try? JSONSerialization.jsonObject(with: respData) as? [String: Any] else {
+                      throw NSError(domain: "C17Net", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Máy chủ trả về lỗi HTTP \(http.statusCode). Kiểm tra file api_ipa_sync.php trên Hosting."])
                   }
 
                   if let rIv = json["iv"] as? String,
@@ -1042,7 +1082,7 @@ jobs:
                   self.prediction.isBaccarat = isBaccarat
                   if !tableName.isEmpty { self.prediction.tableName = tableName }
 
-                  let hudHeight: CGFloat = isBaccarat ? 190 : 158
+                  let hudHeight: CGFloat = isBaccarat ? 192 : 158
 
                   if let existingHud = hudHost?.view {
                       existingHud.frame.size.height = hudHeight
@@ -1063,9 +1103,9 @@ jobs:
                   win.isHidden = false
                   self.overlayWindow = win
 
-                  // 1. Draggable Floating Robot Orb
                   let rHost = UIHostingController(rootView: FloatingRobotOrbView(controller: self))
                   rHost.view.backgroundColor = .clear
+                  rHost.view.autoresizingMask = []
                   rHost.view.frame = CGRect(x: 18, y: 132, width: 76, height: 76)
                   rootVC.addChild(rHost)
                   rootVC.view.addSubview(rHost.view)
@@ -1073,11 +1113,11 @@ jobs:
                   rHost.view.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:))))
                   self.robotHost = rHost
 
-                  // 2. Separate Draggable Transparent Neon Glass HUD
                   let hHost = UIHostingController(rootView: FloatingGlassHUDView(controller: self, onShutdown: { [weak self] in
                       self?.onCloseRequested?()
                   }))
                   hHost.view.backgroundColor = .clear
+                  hHost.view.autoresizingMask = []
                   let screenW = scene.screen.bounds.width
                   let hudW: CGFloat = min(296, screenW - 28)
                   hHost.view.frame = CGRect(x: (screenW - hudW) / 2, y: 222, width: hudW, height: hudHeight)
@@ -1137,6 +1177,7 @@ jobs:
               @ObservedObject var controller: FloatingModMenuController
               @State private var spin = false
               @State private var blink = false
+              @State private var blinkTimer: Timer?
 
               var body: some View {
                   Button {
@@ -1189,12 +1230,17 @@ jobs:
                   .buttonStyle(.plain)
                   .onAppear {
                       withAnimation(.linear(duration: 3.2).repeatForever(autoreverses: false)) { spin = true }
-                      Timer.scheduledTimer(withTimeInterval: 3.6, repeats: true) { _ in
+                      blinkTimer?.invalidate()
+                      blinkTimer = Timer.scheduledTimer(withTimeInterval: 3.6, repeats: true) { _ in
                           withAnimation(.easeInOut(duration: 0.12)) { blink = true }
                           DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
                               withAnimation(.easeInOut(duration: 0.12)) { blink = false }
                           }
                       }
+                  }
+                  .onDisappear {
+                      blinkTimer?.invalidate()
+                      blinkTimer = nil
                   }
               }
           }
@@ -1230,7 +1276,6 @@ jobs:
 
               var body: some View {
                   VStack(spacing: 8) {
-                      // Header (Full Game + Table Name)
                       HStack(spacing: 7) {
                           Circle()
                               .fill(controller.isConnected ? C17Theme.emerald : C17Theme.gold)
@@ -1253,7 +1298,6 @@ jobs:
                           }
                       }
 
-                      // Phiên # & Tỉ Lệ
                       HStack(spacing: 8) {
                           VStack(alignment: .leading, spacing: 2) {
                               Text(controller.prediction.isBaccarat ? "ĐÁNH PHIÊN" : "PHIÊN")
@@ -1266,10 +1310,8 @@ jobs:
                                   .minimumScaleFactor(0.7)
                           }
                           .frame(maxWidth: .infinity, alignment: .leading)
-                          .padding(.horizontal, 9)
-                          .padding(.vertical, 6)
-                          .background(Color.black.opacity(0.36))
-                          .cornerRadius(10)
+                          .padding(.horizontal, 9).padding(.vertical, 6)
+                          .background(Color.black.opacity(0.36)).cornerRadius(10)
 
                           VStack(alignment: .trailing, spacing: 2) {
                               Text("TỈ LỆ")
@@ -1279,13 +1321,10 @@ jobs:
                                   .font(.system(size: 15, weight: .black, design: .monospaced))
                                   .foregroundColor(C17Theme.gold)
                           }
-                          .padding(.horizontal, 9)
-                          .padding(.vertical, 6)
-                          .background(Color.black.opacity(0.36))
-                          .cornerRadius(10)
+                          .padding(.horizontal, 9).padding(.vertical, 6)
+                          .background(Color.black.opacity(0.36)).cornerRadius(10)
                       }
 
-                      // Dự Đoán (Banker / Player / Hòa / Tài / Xỉu)
                       HStack {
                           Text("DỰ ĐOÁN")
                               .font(.system(size: 9.5, weight: .bold, design: .monospaced))
@@ -1298,12 +1337,9 @@ jobs:
                               .lineLimit(1)
                               .minimumScaleFactor(0.75)
                       }
-                      .padding(.horizontal, 11)
-                      .padding(.vertical, 7)
-                      .background(Color.white.opacity(0.08))
-                      .cornerRadius(12)
+                      .padding(.horizontal, 11).padding(.vertical, 7)
+                      .background(Color.white.opacity(0.08)).cornerRadius(12)
 
-                      // Mini LED Bead Road for Baccarat
                       if controller.prediction.isBaccarat {
                           let beads = Array(controller.prediction.beadHistory.suffix(12))
                           HStack(spacing: 4) {
@@ -1314,22 +1350,17 @@ jobs:
                                       Circle()
                                           .fill(beadColor(ch))
                                           .frame(width: 17, height: 17)
-                                          .overlay(
-                                              Circle().stroke(isLast ? C17Theme.gold : Color.white.opacity(0.25), lineWidth: isLast ? 1.8 : 0.7)
-                                          )
-                                      Text(ch)
-                                          .font(.system(size: 8.5, weight: .black))
-                                          .foregroundColor(.white)
+                                          .overlay(Circle().stroke(isLast ? C17Theme.gold : Color.white.opacity(0.25), lineWidth: isLast ? 1.8 : 0.7))
+                                      Text(ch).font(.system(size: 8.5, weight: .black)).foregroundColor(.white)
                                   }
                               }
                           }
                           .frame(maxWidth: .infinity)
-                          .padding(.vertical, 4)
-                          .background(Color.black.opacity(0.4))
-                          .cornerRadius(9)
+                          .padding(.vertical, 4).background(Color.black.opacity(0.4)).cornerRadius(9)
                       }
                   }
                   .padding(11)
+                  .frame(maxWidth: .infinity, maxHeight: .infinity)
                   .neonGlassCard(
                       cornerRadius: 20,
                       ledColors: [predColors.first ?? C17Theme.cyan, C17Theme.violet, predColors.last ?? C17Theme.magenta, predColors.first ?? C17Theme.cyan],
@@ -1390,14 +1421,11 @@ jobs:
                               Text("Thoát Game").font(.system(size: 12, weight: .bold))
                           }
                           .foregroundColor(.white)
-                          .padding(.horizontal, 12)
-                          .padding(.vertical, 7)
-                          .background(.ultraThinMaterial)
-                          .clipShape(Capsule())
+                          .padding(.horizontal, 12).padding(.vertical, 7)
+                          .background(.ultraThinMaterial).clipShape(Capsule())
                           .overlay(Capsule().stroke(C17Theme.cyan.opacity(0.8), lineWidth: 1))
                       }
-                      .padding(.top, 10)
-                      .padding(.trailing, 14)
+                      .padding(.top, 10).padding(.trailing, 14)
                   }
               }
           }
@@ -1411,7 +1439,7 @@ jobs:
               @Published var games: [SyncedGame] = []
               @Published var globalMaintenance: Bool = false
               @Published var globalMaintenanceMsg: String = ""
-              @Published var latestVersion: String = "5.1.0"
+              @Published var latestVersion: String = "5.2.0"
               @Published var remainingSeconds: Double = 0
 
               @Published var selectedGameSheet: SyncedGame?
@@ -1540,7 +1568,7 @@ jobs:
                           LocalNotificationManager.shared.requestPermission(showNotice: false)
                       }
                   } catch {
-                      NoticeManager.shared.show("Lỗi kết nối", error.localizedDescription, style: .error, duration: 4.0)
+                      NoticeManager.shared.show("Lỗi kết nối", error.localizedDescription, style: .error, duration: 4.5)
                   }
               }
 
@@ -1607,7 +1635,7 @@ jobs:
                   }
 
                   if let ver = resp["latest_version"] as? String, !ver.isEmpty {
-                      if ver != "5.1.0" && ver != self.latestVersion {
+                      if ver != "5.2.0" && ver != self.latestVersion {
                           NoticeManager.shared.show("Có bản cập nhật mới v\(ver)", "Vui lòng tải bản IPA mới nhất để nhận tính năng mới.", style: .info, duration: 5.0)
                           LocalNotificationManager.shared.pushSystemNotification(
                               id: "c17_update_\(ver)",
@@ -1739,9 +1767,7 @@ jobs:
                           guard isAuthenticated, activeToolsGame?.gameKey == game.gameKey else { break }
                           do {
                               var payload: [String: Any] = ["game_key": game.gameKey, "mode": subMode]
-                              if let tid = tableId, !tid.isEmpty {
-                                  payload["table_id"] = tid
-                              }
+                              if let tid = tableId, !tid.isEmpty { payload["table_id"] = tid }
                               let resp = try await SecureTransport.shared.postEncrypted(action: "predict", payload: payload)
                               if (resp["ok"] as? Bool) != true {
                                   if (resp["expired"] as? Bool) == true || (resp["force_kill"] as? Bool) == true {
@@ -1906,6 +1932,12 @@ jobs:
                                       .font(.system(size: 15, weight: .bold, design: .monospaced))
                                       .foregroundColor(.white)
                                       .autocapitalization(.none).disableAutocorrection(true)
+                                      .submitLabel(.go)
+                                      .onSubmit {
+                                          hideKeyboard()
+                                          SoundFXEngine.shared.play(.tap)
+                                          Task { await app.activateKey(inputKey) }
+                                      }
 
                                   Button {
                                       SoundFXEngine.shared.play(.tap)
@@ -1922,6 +1954,7 @@ jobs:
                               .overlay(RoundedRectangle(cornerRadius: 14).stroke(C17Theme.cyan.opacity(0.5), lineWidth: 1.2))
 
                               Button {
+                                  hideKeyboard()
                                   SoundFXEngine.shared.play(.tap)
                                   Task { await app.activateKey(inputKey) }
                               } label: {
@@ -1963,6 +1996,7 @@ jobs:
                       }
                       .padding(.horizontal, 20)
                   }
+                  .onTapGesture { hideKeyboard() }
                   .onAppear {
                       withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { tiltAnim = true }
                   }
@@ -2214,7 +2248,6 @@ jobs:
                       Cyber3DBackground()
 
                       VStack(spacing: 12) {
-                          // Header
                           HStack {
                               VStack(alignment: .leading, spacing: 2) {
                                   Text(game.gameName.uppercased())
@@ -2234,7 +2267,6 @@ jobs:
                           }
                           .padding(.horizontal, 16).padding(.top, 14)
 
-                          // KPI Strip
                           HStack(spacing: 10) {
                               kpiTile("BÀN LIVE", "\(liveCount)", color: C17Theme.emerald)
                               kpiTile("CẦU SÁT ≥80%", "\(hotCount)", color: C17Theme.gold)
@@ -2242,7 +2274,6 @@ jobs:
                           }
                           .padding(.horizontal, 16)
 
-                          // Search + Filter Chips
                           HStack(spacing: 8) {
                               Image(systemName: "magnifyingglass").foregroundColor(C17Theme.cyan)
                               TextField("Tìm bàn (VD: 1, 12, C01)...", text: $search)
@@ -2272,7 +2303,6 @@ jobs:
                               .padding(.horizontal, 16)
                           }
 
-                          // Selected Table Bot Control Banner
                           if let sel = chosenTable {
                               let runningThis = app.activeToolsGame?.gameKey == game.gameKey && app.activeBcrTableId == sel.tableId
                               VStack(spacing: 10) {
@@ -2296,18 +2326,14 @@ jobs:
                                               }
                                           }
                                       ))
-                                      .labelsHidden()
-                                      .tint(C17Theme.emerald)
+                                      .labelsHidden().tint(C17Theme.emerald)
                                   }
 
                                   HStack(spacing: 8) {
                                       Button {
                                           SoundFXEngine.shared.play(runningThis ? .toggleOff : .toggleOn)
-                                          if runningThis {
-                                              app.stopToolsCompletely()
-                                          } else {
-                                              app.startTools(for: game, subMode: "bcr", bcrTable: sel)
-                                          }
+                                          if runningThis { app.stopToolsCompletely() }
+                                          else { app.startTools(for: game, subMode: "bcr", bcrTable: sel) }
                                       } label: {
                                           HStack(spacing: 6) {
                                               Image(systemName: runningThis ? "stop.circle.fill" : "cpu.fill")
@@ -2323,9 +2349,7 @@ jobs:
                                       if !game.gameUrl.isEmpty {
                                           Button {
                                               SoundFXEngine.shared.play(.toggleOn)
-                                              if !runningThis {
-                                                  app.startTools(for: game, subMode: "bcr", bcrTable: sel)
-                                              }
+                                              if !runningThis { app.startTools(for: game, subMode: "bcr", bcrTable: sel) }
                                               app.baccaratPickerGame = nil
                                               DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                                                   app.playingWebViewGame = game
@@ -2344,7 +2368,6 @@ jobs:
                               .padding(.horizontal, 16)
                           }
 
-                          // Tables List
                           if app.bcrTablesLoading && app.bcrTables.isEmpty {
                               Spacer()
                               ProgressView("Đang tải toàn bộ bàn Baccarat Live...").tint(C17Theme.cyan).foregroundColor(.white)
@@ -2367,9 +2390,7 @@ jobs:
                                               isBotActive: app.activeToolsGame?.gameKey == game.gameKey && app.activeBcrTableId == tbl.tableId
                                           ) {
                                               SoundFXEngine.shared.play(.tap)
-                                              withAnimation(.spring(response: 0.28)) {
-                                                  chosenTable = tbl
-                                              }
+                                              withAnimation(.spring(response: 0.28)) { chosenTable = tbl }
                                           }
                                       }
                                   }
@@ -2414,8 +2435,7 @@ jobs:
                       SoundFXEngine.shared.play(.tap)
                       filter = id
                   } label: {
-                      Text(title)
-                          .font(.system(size: 11.5, weight: .bold))
+                      Text(title).font(.system(size: 11.5, weight: .bold))
                           .foregroundColor(active ? .black : .white)
                           .padding(.horizontal, 12).padding(.vertical, 7)
                           .background(active ? C17Theme.cyan : Color.white.opacity(0.1))
@@ -2446,8 +2466,7 @@ jobs:
                           HStack {
                               HStack(spacing: 6) {
                                   Circle().fill(table.isLive ? accent : .gray).frame(width: 8, height: 8)
-                                  Text(table.tableName)
-                                      .font(.system(size: 15, weight: .black, design: .rounded)).foregroundColor(.white)
+                                  Text(table.tableName).font(.system(size: 15, weight: .black, design: .rounded)).foregroundColor(.white)
                                   if table.isVip {
                                       Text("VIP").font(.system(size: 9, weight: .black)).foregroundColor(.black)
                                           .padding(.horizontal, 6).padding(.vertical, 2).background(C17Theme.gold).clipShape(Capsule())
@@ -2471,9 +2490,7 @@ jobs:
 
                           HStack(spacing: 12) {
                               ZStack {
-                                  Circle()
-                                      .fill(accent.opacity(0.25))
-                                      .frame(width: 42, height: 42)
+                                  Circle().fill(accent.opacity(0.25)).frame(width: 42, height: 42)
                                       .overlay(Circle().stroke(accent, style: StrokeStyle(lineWidth: 2.2, dash: [4, 3])))
                                   Text(table.maDuDoan.isEmpty ? "?" : table.maDuDoan)
                                       .font(.system(size: 19, weight: .black)).foregroundColor(.white)
@@ -2496,11 +2513,9 @@ jobs:
                           .padding(10).background(Color.black.opacity(0.35)).cornerRadius(13)
 
                           if !table.loaiCau.isEmpty {
-                              Text(table.loaiCau)
-                                  .font(.system(size: 11.5, weight: .bold)).foregroundColor(C17Theme.gold).lineLimit(1)
+                              Text(table.loaiCau).font(.system(size: 11.5, weight: .bold)).foregroundColor(C17Theme.gold).lineLimit(1)
                           }
 
-                          // 15-Bead LED Road
                           let beads = Array(table.lichSuGanNhat.suffix(15))
                           HStack(spacing: 3.5) {
                               ForEach(0..<15, id: \.self) { i in
@@ -2821,9 +2836,11 @@ jobs:
                           }
                           .allowsHitTesting(false)
                       }
-
-                      NoticeOverlayContainer()
                   }
+                  .overlay(
+                      NoticeOverlayContainer(),
+                      alignment: .top
+                  )
                   .sheet(item: $app.selectedGameSheet) { game in
                       GameControlSheet(game: game).environmentObject(app)
                   }
@@ -2901,10 +2918,10 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r build/Build/Products/Release-iphoneos/C17ToolsHUD.app Payload/
-          zip -r -9 C17Tools_CongNghe_v5_1.ipa Payload
+          zip -r -9 C17Tools_CongNghe_v5_2.ipa Payload
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C17Tools_CongNghe_v5_1.ipa
-          path: C17Tools_CongNghe_v5_1.ipa
+          name: C17Tools_CongNghe_v5_2.ipa
+          path: C17Tools_CongNghe_v5_2.ipa
