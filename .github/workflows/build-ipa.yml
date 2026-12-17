@@ -1,4 +1,4 @@
-name: Build C17Tools IPA v1.0
+name: Build C17Tools IPA v1.0 (Build 2)
 
 on:
   workflow_dispatch:
@@ -44,7 +44,7 @@ jobs:
             <key>CFBundleShortVersionString</key>
             <string>1.0</string>
             <key>CFBundleVersion</key>
-            <string>1</string>
+            <string>2</string>
             <key>LSRequiresIPhoneOS</key>
             <true/>
             <key>UILaunchScreen</key>
@@ -89,7 +89,7 @@ jobs:
                   PRODUCT_NAME: C17Tools
                   PRODUCT_BUNDLE_IDENTIFIER: com.c17tools.congnghe
                   MARKETING_VERSION: "1.0"
-                  CURRENT_PROJECT_VERSION: "1"
+                  CURRENT_PROJECT_VERSION: "2"
                   SWIFT_VERSION: "5.9"
                   TARGETED_DEVICE_FAMILY: "1,2"
                   IPHONEOS_DEPLOYMENT_TARGET: "15.0"
@@ -854,7 +854,7 @@ jobs:
           EOF
 
           # =====================================================
-          # 4. CryptoVault.swift
+          # 4. CryptoVault.swift (appBuild = 2)
           # =====================================================
           cat << 'EOF' > C17ToolsApp/Sources/CryptoVault.swift
           import Foundation
@@ -866,6 +866,7 @@ jobs:
               static let apiURL = URL(string: "https://tools.c17tools.com/api_ipa_sync.php")!
               static let aesSecret = "9f4c2e8a71b6d035e84a1c9f62b7d403a5e18c39f0b2d6741e9a3c5b80d2f416"
               static let hmacSecret = "3d7b91e4c2a805f6b19d4e2a7c83f0516e2a9d4c8b17f305a6e8c2d49f01b7e3"
+              static let appBuild = 2
           }
 
           enum SessionVault {
@@ -992,10 +993,12 @@ jobs:
               }()
 
               func call(_ payload: [String: Any]) async throws -> [String: Any] {
+                  var body = payload
+                  body["app_build"] = C17Config.appBuild
                   var req = URLRequest(url: C17Config.apiURL)
                   req.httpMethod = "POST"
                   req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                  req.httpBody = try C17Crypto.encrypt(payload)
+                  req.httpBody = try C17Crypto.encrypt(body)
                   let (data, _) = try await session.data(for: req)
                   return try C17Crypto.decrypt(data)
               }
@@ -1446,7 +1449,7 @@ jobs:
           EOF
 
           # =====================================================
-          # 6. AppState.swift
+          # 6. AppState.swift (FORCE_UPDATE + isDualMode check)
           # =====================================================
           cat << 'EOF' > C17ToolsApp/Sources/AppState.swift
           import Foundation
@@ -1553,7 +1556,7 @@ jobs:
                   if !ok {
                       let code = res["code"] as? String ?? ""
                       let msg  = res["message"] as? String ?? "Đăng nhập thất bại"
-                      let hardLockCodes = ["KEY_EXPIRED", "KEY_REVOKED", "DEVICE_LIMIT", "MULTI_IP_BLOCKED", "KEY_NOT_FOUND"]
+                      let hardLockCodes = ["KEY_EXPIRED", "KEY_REVOKED", "DEVICE_LIMIT", "MULTI_IP_BLOCKED", "KEY_NOT_FOUND", "FORCE_UPDATE"]
                       if hardLockCodes.contains(code) {
                           if code == "KEY_EXPIRED" {
                               C17NotificationManager.shared.checkExpiryAndNotify(remainingSec: 0, keyCode: fallbackKey)
@@ -1602,6 +1605,13 @@ jobs:
                           "key_code": keyCode,
                           "device_hash": SessionVault.deviceHash()
                       ])
+                      if let ok = res["ok"] as? Bool, !ok {
+                          let code = res["code"] as? String ?? ""
+                          if code == "FORCE_UPDATE" {
+                              forceLogout(reason: res["message"] as? String ?? "Vui lòng cập nhật phiên bản iPA mới nhất.")
+                          }
+                          return
+                      }
                       if let ok = res["ok"] as? Bool, ok,
                          let gArr = res["games"],
                          let gData = try? JSONSerialization.data(withJSONObject: gArr),
@@ -1610,6 +1620,9 @@ jobs:
                           games = decoded
                           if let cur = activeGame, let updated = decoded.first(where: { $0.game_key == cur.game_key }) {
                               activeGame = updated
+                              if !updated.isDualMode {
+                                  dualPrediction = nil
+                              }
                               if updated.isMaintenance && isToolRunning {
                                   stopTool()
                                   maintenanceAlertGame = updated
@@ -1681,6 +1694,9 @@ jobs:
                   activeGame = game
                   activeMode = mode
                   activeBcrTable = nil
+                  if !game.isDualMode {
+                      dualPrediction = nil
+                  }
                   isToolRunning = true
                   showFloatingHUD = true
                   SoundFX.success()
@@ -1721,10 +1737,10 @@ jobs:
               func pushCurrentGameToPiP(startNow: Bool) {
                   guard let game = activeGame, !game.isMaintenance else { return }
                   let pipState: PiPDisplayState
-                  if game.resolvedZone == .taixiu, let dual = dualPrediction {
+                  if game.isDualMode, let dual = dualPrediction {
                       pipState = .dualTaiXiu(gameName: game.cleanDisplayName, normal: dual.normal, md5: dual.md5)
                   } else if let p = singlePrediction {
-                      let mLabel = activeMode == "md5" ? "MD5" : "Thường"
+                      let mLabel = (activeMode == "md5" && game.has_md5 == true) ? "MD5" : "Thường"
                       pipState = .single(title: game.cleanDisplayName, modeLabel: mLabel, phien: p.phien, duDoan: p.du_doan, tiLe: p.ti_le, accentHex: "#00E5FF")
                   } else {
                       pipState = .idle
@@ -1737,7 +1753,7 @@ jobs:
               }
 
               private func fetchPrediction(for game: GameItem, mode: String) async {
-                  let wantDual = (game.resolvedZone == .taixiu)
+                  let wantDual = game.isDualMode
                   do {
                       let res = try await C17Network.shared.call([
                           "action": "predict",
@@ -1757,7 +1773,7 @@ jobs:
                               await refreshGames(silent: true)
                               return
                           }
-                          if ["KEY_EXPIRED", "KEY_REVOKED", "MULTI_IP_BLOCKED", "DEVICE_LIMIT"].contains(code) {
+                          if ["KEY_EXPIRED", "KEY_REVOKED", "MULTI_IP_BLOCKED", "DEVICE_LIMIT", "FORCE_UPDATE"].contains(code) {
                               if code == "KEY_EXPIRED" {
                                   C17NotificationManager.shared.checkExpiryAndNotify(remainingSec: 0, keyCode: keyCode)
                               }
@@ -1770,10 +1786,13 @@ jobs:
                       let tiLe   = res["ti_le"] as? String ?? "--%"
                       singlePrediction = PredictionData(phien: phien, du_doan: duDoan, ti_le: tiLe, mode: mode)
 
-                      if let dualObj = res["dual"],
+                      if wantDual,
+                         let dualObj = res["dual"],
                          let dData = try? JSONSerialization.data(withJSONObject: dualObj),
                          let decoded = try? JSONDecoder().decode(DualPredictionData.self, from: dData) {
                           dualPrediction = decoded
+                      } else {
+                          dualPrediction = nil
                       }
                   } catch {}
               }
@@ -1794,7 +1813,7 @@ jobs:
                               let ok = res["ok"] as? Bool ?? false
                               if !ok {
                                   let code = res["code"] as? String ?? ""
-                                  if ["KEY_EXPIRED", "KEY_REVOKED", "MULTI_IP_BLOCKED", "DEVICE_LIMIT"].contains(code) {
+                                  if ["KEY_EXPIRED", "KEY_REVOKED", "MULTI_IP_BLOCKED", "DEVICE_LIMIT", "FORCE_UPDATE"].contains(code) {
                                       if code == "KEY_EXPIRED" {
                                           C17NotificationManager.shared.checkExpiryAndNotify(remainingSec: 0, keyCode: self.keyCode)
                                       }
@@ -2321,7 +2340,7 @@ jobs:
           EOF
 
           # =====================================================
-          # 8. Views.swift
+          # 8. Views.swift (Only show MD5 when game.isDualMode)
           # =====================================================
           cat << 'EOF' > C17ToolsApp/Sources/Views.swift
           import SwiftUI
@@ -2376,7 +2395,7 @@ jobs:
                           Text(notice.message)
                               .font(.system(size: 12.5, weight: .semibold))
                               .foregroundColor(.white)
-                              .lineLimit(2)
+                              .lineLimit(3)
                       }
 
                       Spacer(minLength: 4)
@@ -2915,8 +2934,12 @@ jobs:
                                           Text("37 Bàn Live")
                                               .font(.system(size: 10.5, weight: .bold))
                                               .foregroundColor(C17Theme.goldLight)
-                                      } else if game.resolvedZone == .taixiu {
+                                      } else if game.isDualMode {
                                           Text("PiP 2 Bàn TX+MD5")
+                                              .font(.system(size: 10.5, weight: .bold))
+                                              .foregroundColor(C17Theme.neonCyan)
+                                      } else if game.resolvedZone == .taixiu {
+                                          Text((game.has_md5 == true) ? "Tài Xỉu MD5" : "Tài Xỉu Thường")
                                               .font(.system(size: 10.5, weight: .bold))
                                               .foregroundColor(C17Theme.neonCyan)
                                       } else {
@@ -3031,7 +3054,7 @@ jobs:
               }
           }
 
-          // MARK: - 3D AI Control Sheet (Real Game Logo, No Bot text)
+          // MARK: - 3D AI Control Sheet (Real Game Logo, Auto 1 or 2 Tables)
           struct GameControlSheet: View {
               @EnvironmentObject var app: AppState
               @ObservedObject var pip = C17PiPManager.shared
@@ -3112,14 +3135,14 @@ jobs:
                                   .padding(16)
                               }
 
-                              if game.resolvedZone != .taixiu && (game.has_md5 == true) {
+                              if game.resolvedZone != .taixiu && (game.has_md5 == true) && (game.has_hu == true) {
                                   HStack(spacing: 8) {
                                       modeButton(title: "Bàn Thường", value: "hu", color: C17Theme.neonCyan)
                                       modeButton(title: "Bàn MD5", value: "md5", color: C17Theme.goldLight)
                                   }
                               }
 
-                              if game.resolvedZone == .taixiu {
+                              if game.isDualMode {
                                   LuxuryCard(accent: C17Theme.goldLight, secondary: C17Theme.neonCyan, radius: 22, animateLED: true) {
                                       VStack(spacing: 12) {
                                           HStack {
@@ -3145,8 +3168,18 @@ jobs:
                               } else {
                                   let p = app.singlePrediction
                                   let isHot = (p?.du_doan.lowercased().contains("tài") == true) || (p?.du_doan.lowercased().contains("chẵn") == true)
+                                  let modeTitle = (selectedMode == "md5" && game.has_md5 == true) ? "TÀI XỈU MD5" : "TÀI XỈU THƯỜNG"
                                   LuxuryCard(accent: isHot ? C17Theme.crimson : C17Theme.neonCyan, secondary: C17Theme.neonViolet, radius: 22, animateLED: true) {
                                       VStack(spacing: 12) {
+                                          if game.resolvedZone == .taixiu {
+                                              Text(modeTitle)
+                                                  .font(.system(size: 10.5, weight: .black))
+                                                  .foregroundColor(C17Theme.neonCyan)
+                                                  .padding(.horizontal, 10)
+                                                  .padding(.vertical, 4)
+                                                  .background(C17Theme.neonCyan.opacity(0.14))
+                                                  .clipShape(Capsule())
+                                          }
                                           Text("Phiên \(p?.phien ?? "#---")")
                                               .font(.system(size: 14, weight: .bold, design: .monospaced))
                                               .foregroundColor(C17Theme.textMuted)
@@ -3172,14 +3205,14 @@ jobs:
 
                               Button {
                                   app.startTool(for: game, mode: selectedMode, launchPiP: true)
-                                  app.showNotice(game.resolvedZone == .taixiu
+                                  app.showNotice(game.isDualMode
                                       ? "Đã bật PiP Neon 2 bàn Tài Xỉu & MD5"
                                       : "Đã bật PiP Neon cho \(game.cleanDisplayName)", type: .success, title: "PiP Đã Bật")
                               } label: {
                                   HStack(spacing: 10) {
                                       Image(systemName: "pip.enter")
                                           .font(.system(size: 19, weight: .bold))
-                                      Text(game.resolvedZone == .taixiu ? "BẬT PiP NEON (TÀI XỈU + MD5)" : "BẬT PiP NEON NGOÀI MÀN HÌNH")
+                                      Text(game.isDualMode ? "BẬT PiP NEON (TÀI XỈU + MD5)" : "BẬT PiP NEON NGOÀI MÀN HÌNH")
                                           .font(.system(size: 15, weight: .black))
                                   }
                                   .foregroundColor(.black)
@@ -3241,6 +3274,11 @@ jobs:
                           dismiss()
                           app.maintenanceAlertGame = game
                           return
+                      }
+                      if game.has_md5 == true && game.has_hu == false {
+                          selectedMode = "md5"
+                      } else {
+                          selectedMode = "hu"
                       }
                       if app.activeGame?.game_key != game.game_key {
                           app.startTool(for: game, mode: selectedMode, launchPiP: false)
@@ -3447,7 +3485,7 @@ jobs:
                   ("1. Kích hoạt Key bản quyền", "key.fill", "Nhập Key C17Tools tại màn hình đăng nhập. Key tự động lưu bảo mật trong Keychain cho tới khi hết hạn."),
                   ("2. Tự động đồng bộ Game mới & Bảo trì", "arrow.triangle.2.circlepath", "App tự động đồng bộ mỗi 15 giây từ website. Game mới thêm, logo mới, API mới hay trạng thái bảo trì sẽ tự cập nhật ngay."),
                   ("3. Thông báo trên điện thoại", "bell.badge.fill", "Cấp phép thông báo trong tab Cài Đặt để nhận cảnh báo khi Key sắp hết hạn, có Game mới ra mắt, hoặc Game mở lại sau bảo trì."),
-                  ("4. Bật PiP Neon Tài Xỉu 2 Bàn", "pip.enter", "Chọn cổng game Tài Xỉu → bấm 'BẬT PiP NEON (TÀI XỈU + MD5)' để nổi đồng thời 2 bàn khi thoát ra app game."),
+                  ("4. Bật PiP Neon Tài Xỉu", "pip.enter", "Chọn cổng game Tài Xỉu → bấm nút PiP để nổi ngoài màn hình. Game có cả Thường & MD5 sẽ tự hiện 2 bàn song song."),
                   ("5. Soi Cầu Baccarat 37 Bàn Live", "suit.spade.fill", "Chọn Baccarat để mở toàn bộ 37 bàn (1–15 & C01–C22) kèm lưới cầu 6 hàng và nút PiP riêng từng bàn."),
                   ("6. Hỗ trợ 24/7 qua Telegram", "paperplane.fill", "Tham gia Kênh chính, Nhóm chat hoặc nhắn trực tiếp Admin @braduc17 ngay trong tab Cài Đặt.")
               ]
@@ -3515,7 +3553,7 @@ jobs:
                                       .font(.system(size: 25, weight: .black))
                                       .foregroundColor(.white)
                                   Spacer()
-                                  Text("v1.0")
+                                  Text("v1.0 (B2)")
                                       .font(.system(size: 11, weight: .black, design: .monospaced))
                                       .foregroundColor(.black)
                                       .padding(.horizontal, 10)
@@ -3713,7 +3751,7 @@ jobs:
                                       Divider().background(Color.white.opacity(0.1))
                                       infoRow("Mã hóa kết nối", "AES-256-GCM + HMAC", C17Theme.emerald)
                                       infoRow("Đồng bộ tự động", "Mỗi 15 giây", C17Theme.skyBlue)
-                                      infoRow("Phiên bản", "C17Tools v1.0", C17Theme.neonCyan)
+                                      infoRow("Phiên bản", "C17Tools v1.0 (Build 2)", C17Theme.neonCyan)
                                   }
                                   .foregroundColor(.white)
                                   .font(.system(size: 14, weight: .semibold))
@@ -3866,10 +3904,10 @@ jobs:
 
           mkdir -p Payload
           cp -R "$APP_DIR" Payload/
-          zip -qry C17Tools_CongNghe_v1_0.ipa Payload
+          zip -qry C17Tools_CongNghe_v1_0_b2.ipa Payload
 
-      - name: Upload C17Tools v1.0 IPA Artifact
+      - name: Upload C17Tools v1.0 (Build 2) IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C17Tools_CongNghe_v1_0
-          path: C17ToolsApp/C17Tools_CongNghe_v1_0.ipa
+          name: C17Tools_CongNghe_v1_0_b2
+          path: C17ToolsApp/C17Tools_CongNghe_v1_0_b2.ipa
