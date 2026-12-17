@@ -1,4 +1,4 @@
-name: Build C17Tools IPA v5.7
+name: Build C17Tools IPA v5.7.1
 
 on:
   workflow_dispatch:
@@ -60,33 +60,6 @@ jobs:
               f.write(code)
           PYEOF
 
-          cat << 'EOF' > C17ToolsApp/Resources/LaunchScreen.storyboard
-          <?xml version="1.0" encoding="UTF-8"?>
-          <document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="21507" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="01J-lp-oVM">
-              <device id="retina6_12" orientation="portrait" appearance="dark"/>
-              <dependencies>
-                  <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="21505"/>
-                  <capability name="Safe area layout guides" minToolsVersion="9.0"/>
-                  <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
-              </dependencies>
-              <scenes>
-                  <scene sceneID="EHf-IW-A2E">
-                      <objects>
-                          <viewController id="01J-lp-oVM" sceneMemberID="viewController">
-                              <view key="view" contentMode="scaleToFill" id="Ze5-6b-2t3">
-                                  <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
-                                  <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
-                                  <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
-                                  <color key="backgroundColor" red="0.0196" green="0.0274" blue="0.0588" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
-                              </view>
-                          </viewController>
-                          <placeholder placeholderIdentifier="IBFirstResponder" id="iYj-Kq-Ea1" userLabel="First Responder" sceneMemberID="firstResponder"/>
-                      </objects>
-                  </scene>
-              </scenes>
-          </document>
-          EOF
-
           cat << 'EOF' > C17ToolsApp/Resources/Info.plist
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -107,13 +80,11 @@ jobs:
               <key>CFBundlePackageType</key>
               <string>APPL</string>
               <key>CFBundleShortVersionString</key>
-              <string>5.7.0</string>
+              <string>5.7.1</string>
               <key>CFBundleVersion</key>
-              <string>59</string>
+              <string>60</string>
               <key>LSRequiresIPhoneOS</key>
               <true/>
-              <key>UILaunchStoryboardName</key>
-              <string>LaunchScreen</string>
               <key>UILaunchScreen</key>
               <dict/>
               <key>UIApplicationSceneManifest</key>
@@ -537,13 +508,13 @@ jobs:
                       body["action"] = action
                       body["device_hash"] = SecurityGuard.deviceHash
                       body["device_name"] = SecurityGuard.deviceName
-                      body["app_version"] = "5.7.0"
+                      body["app_version"] = "5.7.1"
                       if let t = token, !t.isEmpty { body["token"] = t }
 
                       var req = URLRequest(url: url)
                       req.httpMethod = "POST"
                       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                      req.setValue("C17Tools-iOS/5.7.0", forHTTPHeaderField: "User-Agent")
+                      req.setValue("C17Tools-iOS/5.7.1", forHTTPHeaderField: "User-Agent")
                       req.httpBody = try JSONEncoder().encode(try encrypt(body))
 
                       let (data, resp): (Data, URLResponse)
@@ -660,9 +631,7 @@ jobs:
                       updateRemaining()
                       await refreshGames(silent: true)
                   } catch let err as APIError {
-                      if case .keyExpired(let msg) = err {
-                          forceExpireLockout(reason: msg)
-                      }
+                      if case .keyExpired(let msg) = err { forceExpireLockout(reason: msg) }
                   } catch {}
               }
 
@@ -936,7 +905,6 @@ jobs:
           cat << 'EOF' > C17ToolsApp/Sources/CyberUI.swift
           import SwiftUI
 
-          // 3D Holographic Cyber Background with floating particles & perspective grid
           struct CyberStage3DBackground: View {
               var accent: Color = Color(hex: "#00F5D4")
               var secondary: Color = Color(hex: "#FF2E93")
@@ -957,7 +925,6 @@ jobs:
                           ctx.fill(Path(ellipseIn: CGRect(x: o2.x - 190, y: o2.y - 190, width: 380, height: 380)),
                                    with: .radialGradient(Gradient(colors: [secondary.opacity(0.22), .clear]), center: o2, startRadius: 8, endRadius: 190))
 
-                          // 3D Synthwave Grid
                           let hY = sz.height * 0.60, vX = sz.width * 0.5
                           var g = Path()
                           for i in -9...9 {
@@ -971,10 +938,9 @@ jobs:
                           }
                           ctx.stroke(g, with: .color(accent.opacity(0.14)), lineWidth: 0.85)
 
-                          // Floating Neon Particles
                           for i in 0..<18 {
-                              let px = CGFloat((Double(i * 73) + t * (12 + Double(i % 5) * 4)).truncatingRemainder(dividingBy: Double(sz.width)))
-                              let py = CGFloat((Double(i * 119) + sin(t + Double(i)) * 28).truncatingRemainder(dividingBy: Double(sz.height)))
+                              let px = CGFloat((Double(i * 73) + t * (12 + Double(i % 5) * 4)).truncatingRemainder(dividingBy: max(1, Double(sz.width))))
+                              let py = CGFloat((Double(i * 119) + sin(t + Double(i)) * 28).truncatingRemainder(dividingBy: max(1, Double(sz.height))))
                               let r: CGFloat = i % 3 == 0 ? 2.6 : 1.6
                               ctx.fill(Path(ellipseIn: CGRect(x: px, y: py, width: r, height: r)), with: .color((i % 2 == 0 ? accent : secondary).opacity(0.55)))
                           }
@@ -985,7 +951,6 @@ jobs:
               }
           }
 
-          // Animated Flowing LED / Neon Border Modifier
           struct AnimatedLEDBorder: ViewModifier {
               var colors: [Color]
               var cornerRadius: CGFloat = 20
@@ -1015,7 +980,6 @@ jobs:
               }
           }
 
-          // 3D Glass Card Container
           struct CyberGlassCard<Content: View>: View {
               var colors: [Color]
               var radius: CGFloat = 20
@@ -1374,7 +1338,7 @@ jobs:
                               .font(.system(size: 27, weight: .black, design: .rounded))
                               .foregroundStyle(LinearGradient(colors: [Color(hex: "#00F5D4"), Color(hex: "#FF2E93")], startPoint: .leading, endPoint: .trailing))
                           ProgressView().tint(Color(hex: "#00F5D4"))
-                          Text("Đang khởi tạo hệ thống LED AI v5.7...")
+                          Text("Đang khởi tạo hệ thống LED AI v5.7.1...")
                               .font(.system(size: 12.5, weight: .medium)).foregroundColor(.white.opacity(0.68))
                       }
                   }
@@ -1410,7 +1374,7 @@ jobs:
                                       .font(.system(size: 28, weight: .black, design: .rounded))
                                       .foregroundStyle(LinearGradient(colors: [.white, Color(hex: "#00F5D4")], startPoint: .leading, endPoint: .trailing))
                                       .lineLimit(1).minimumScaleFactor(0.75)
-                                  Text("AI MOD ENGINE • LED 3D • v5.7")
+                                  Text("AI MOD ENGINE • LED 3D • v5.7.1")
                                       .font(.system(size: 11.5, weight: .bold, design: .monospaced))
                                       .tracking(1.1).foregroundColor(Color(hex: "#00F5D4").opacity(0.85))
                               }
@@ -1645,6 +1609,7 @@ jobs:
               @State private var showCustom = false
               private var z: GameZone { game.zone }
               private var active: Bool { state.isBotEnabled && state.activeGame?.gameKey == game.gameKey }
+              private var displayedPred: PredictionData { active ? state.currentPrediction : .standby }
 
               var body: some View {
                   ZStack {
@@ -1681,7 +1646,6 @@ jobs:
                                   }
                               }
 
-                              // Live Mecha Bot Preview
                               CyberGlassCard(colors: active ? z.ledPalette : [Color.white.opacity(0.14), Color.white.opacity(0.06)], radius: 20, padding: 14) {
                                   VStack(spacing: 10) {
                                       HStack {
@@ -1691,15 +1655,14 @@ jobs:
                                       }
                                       HStack(spacing: 12) {
                                           CyberMechaBotArtView(zone: z, size: 78, isActive: active)
-                                          let p = active ? state.currentPrediction : .standby
                                           VStack(alignment: .leading, spacing: 6) {
                                               Text("C17Tools").font(.system(size: 10, weight: .black, design: .rounded)).foregroundColor(.white)
                                                   .padding(.horizontal, 8).padding(.vertical, 2)
                                                   .background(Capsule().fill(LinearGradient(colors: [z.primaryNeon, z.secondaryNeon], startPoint: .leading, endPoint: .trailing)))
                                               HStack(spacing: 12) {
-                                                  metric("Phiên", "#\(p.phien)", .white)
-                                                  metric("Dự đoán", p.duDoan, active ? z.primaryNeon : .white.opacity(0.55))
-                                                  metric("Tỉ lệ", p.tiLe, active ? Color(hex: "#FFD166") : .white.opacity(0.55))
+                                                  metric("Phiên", "#\(displayedPred.phien)", .white)
+                                                  metric("Dự đoán", displayedPred.duDoan, active ? z.primaryNeon : .white.opacity(0.55))
+                                                  metric("Tỉ lệ", displayedPred.tiLe, active ? Color(hex: "#FFD166") : .white.opacity(0.55))
                                               }
                                           }
                                           .padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -1718,7 +1681,6 @@ jobs:
                                       }.frame(maxWidth: .infinity)
                                   }
                               } else {
-                                  // Power Core Button
                                   Button { state.setBotEnabled(!active, for: game) } label: {
                                       CyberGlassCard(colors: active ? z.ledPalette : [Color.white.opacity(0.16), Color.white.opacity(0.08)], radius: 20, padding: 15) {
                                           HStack(spacing: 14) {
@@ -2075,7 +2037,7 @@ jobs:
                                   .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: "#FF3B6B").opacity(0.5), lineWidth: 1))
                           }.buttonStyle(.plain)
 
-                          Text("© 2026 Bản quyền thuộc sở hữu C17Tools • v5.7.0").font(.system(size: 11.5)).foregroundColor(.white.opacity(0.45)).padding(.top, 4)
+                          Text("© 2026 Bản quyền thuộc sở hữu C17Tools • v5.7.1").font(.system(size: 11.5)).foregroundColor(.white.opacity(0.45)).padding(.top, 4)
                       }.padding(.horizontal, 16).padding(.bottom, 20)
                   }
               }
@@ -2126,7 +2088,6 @@ jobs:
           }
           EOF
 
-          # project.yml: NO 'info:' block so XcodeGen NEVER overwrites Info.plist!
           cat << 'EOF' > C17ToolsApp/project.yml
           name: C17Tools
           options:
@@ -2140,14 +2101,13 @@ jobs:
               deploymentTarget: "15.0"
               sources:
                 - path: Sources
-                - path: Resources/LaunchScreen.storyboard
               settings:
                 base:
                   PRODUCT_BUNDLE_IDENTIFIER: com.c17tools.congnghe
                   INFOPLIST_FILE: Resources/Info.plist
                   GENERATE_INFOPLIST_FILE: NO
-                  MARKETING_VERSION: "5.7.0"
-                  CURRENT_PROJECT_VERSION: "59"
+                  MARKETING_VERSION: "5.7.1"
+                  CURRENT_PROJECT_VERSION: "60"
                   TARGETED_DEVICE_FAMILY: "1,2"
                   SWIFT_VERSION: "5.0"
                   CODE_SIGNING_ALLOWED: "NO"
@@ -2173,17 +2133,16 @@ jobs:
             clean build
 
           APP_DIR="build/Build/Products/Release-iphoneos/C17Tools.app"
-          echo "=== VERIFYING INFO.PLIST & LAUNCHSCREEN ==="
+          echo "=== VERIFYING INFO.PLIST ==="
           plutil -p "$APP_DIR/Info.plist"
-          plutil -extract UILaunchStoryboardName raw "$APP_DIR/Info.plist" | grep -q "LaunchScreen"
-          test -d "$APP_DIR/Base.lproj/LaunchScreen.storyboardc" || test -d "$APP_DIR/LaunchScreen.storyboardc"
+          plutil -p "$APP_DIR/Info.plist" | grep -q "UILaunchScreen"
 
           mkdir -p Payload
           cp -R "$APP_DIR" Payload/
-          zip -qry ../C17Tools_CongNghe_v5_7.ipa Payload
+          zip -qry ../C17Tools_CongNghe_v5_7_1.ipa Payload
 
-      - name: Upload C17Tools v5.7 IPA Artifact
+      - name: Upload C17Tools v5.7.1 IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: C17Tools_CongNghe_v5_7
-          path: C17Tools_CongNghe_v5_7.ipa
+          name: C17Tools_CongNghe_v5_7_1
+          path: C17Tools_CongNghe_v5_7_1.ipa
