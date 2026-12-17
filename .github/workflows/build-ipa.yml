@@ -1,0 +1,2910 @@
+name: Build C17Tools - Cong Nghe IPA v5.1
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+env:
+  # Chuỗi bí mật mạnh đã đồng bộ sẵn 100% với api_ipa_sync.php (tự mã hóa XOR khi build)
+  C17_WEB_SYNC_URL: "https://tools.c17tools.com/api_ipa_sync.php"
+  C17_AES_SECRET: "9f4c2e8a71b6d035e84a1c9f62b7d403a5e18c39f0b2d6741e9a3c5b80d2f416"
+  C17_HMAC_SECRET: "3d7b91e4c2a805f6b19d4e2a7c83f0516e2a9d4c8b17f305a6e8c2d49f01b7e3"
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Obfuscated VaultSecrets.swift
+        run: |
+          mkdir -p Sources
+          python3 - << 'PYEOF'
+          import os, secrets
+
+          def xor_encode(text: str):
+              data = text.encode('utf-8')
+              mask = secrets.token_bytes(len(data))
+              enc = [b ^ m for b, m in zip(data, mask)]
+              return enc, list(mask)
+
+          url_e, url_m = xor_encode(os.environ["C17_WEB_SYNC_URL"])
+          aes_e, aes_m = xor_encode(os.environ["C17_AES_SECRET"])
+          hmac_e, hmac_m = xor_encode(os.environ["C17_HMAC_SECRET"])
+
+          swift_code = f"""import Foundation
+
+          enum VaultSecrets {{
+              private static func decode(_ e: [UInt8], _ m: [UInt8]) -> String {{
+                  var out = [UInt8](repeating: 0, count: e.count)
+                  for i in 0..<e.count {{ out[i] = e[i] ^ m[i] }}
+                  return String(bytes: out, encoding: .utf8) ?? ""
+              }}
+
+              static var syncURL: String {{ decode({url_e}, {url_m}) }}
+              static var aesSecret: String {{ decode({aes_e}, {aes_m}) }}
+              static var hmacSecret: String {{ decode({hmac_e}, {hmac_m}) }}
+          }}
+          """
+          with open("Sources/VaultSecrets.swift", "w", encoding="utf-8") as f:
+              f.write(swift_code)
+          PYEOF
+
+      - name: Generate project.yml
+        run: |
+          cat << 'EOF' > project.yml
+          name: C17ToolsHUD
+          options:
+            bundleIdPrefix: com.c17tools
+            deploymentTarget:
+              iOS: "15.0"
+          settings:
+            base:
+              SWIFT_VERSION: "5.0"
+              SWIFT_STRICT_CONCURRENCY: minimal
+              ENABLE_BITCODE: NO
+              CODE_SIGNING_REQUIRED: NO
+              CODE_SIGNING_ALLOWED: NO
+              CODE_SIGN_IDENTITY: ""
+              STRIP_INSTALLED_PRODUCT: YES
+              STRIP_STYLE: all
+              GCC_GENERATE_DEBUGGING_SYMBOLS: NO
+              DEPLOYMENT_POSTPROCESSING: YES
+          targets:
+            C17ToolsHUD:
+              type: application
+              platform: iOS
+              sources:
+                - Sources
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.c17tools.congnghe.hud
+                  PRODUCT_NAME: C17ToolsHUD
+                  MARKETING_VERSION: "5.1.0"
+                  CURRENT_PROJECT_VERSION: "510"
+                  TARGETED_DEVICE_FAMILY: "1,2"
+                  INFOPLIST_KEY_CFBundleDisplayName: "C17Tools - Công Nghệ"
+                  INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+                  INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: YES
+                  INFOPLIST_KEY_UILaunchScreen_Generation: YES
+                  INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+                  GENERATE_INFOPLIST_FILE: YES
+              info:
+                path: Sources/Info.plist
+                properties:
+                  CFBundleDisplayName: "C17Tools - Công Nghệ"
+                  CFBundleName: "C17ToolsHUD"
+                  UIUserInterfaceStyle: Dark
+                  CADisableMinimumFrameDurationOnPhone: true
+                  NSAppTransportSecurity:
+                    NSAllowsArbitraryLoads: true
+                  UIBackgroundModes:
+                    - fetch
+          EOF
+
+      - name: Generate C17ToolsHUD.swift
+        run: |
+          cat << 'EOF' > Sources/C17ToolsHUD.swift
+          import SwiftUI
+          import UIKit
+          import CryptoKit
+          import Security
+          import Combine
+          import AVFoundation
+          import AudioToolbox
+          import UserNotifications
+          import WebKit
+          import Darwin
+          import MachO
+
+          // MARK: - 1. THEME & 3D NEON GLASS STYLES
+          enum C17Theme {
+              static let bgTop = Color(red: 0.02, green: 0.03, blue: 0.08)
+              static let bgMid = Color(red: 0.05, green: 0.07, blue: 0.16)
+              static let bgBottom = Color(red: 0.02, green: 0.02, blue: 0.06)
+              static let cyan = Color(red: 0.00, green: 0.96, blue: 1.00)
+              static let violet = Color(red: 0.62, green: 0.30, blue: 0.99)
+              static let magenta = Color(red: 1.00, green: 0.16, blue: 0.52)
+              static let emerald = Color(red: 0.00, green: 1.00, blue: 0.62)
+              static let gold = Color(red: 1.00, green: 0.82, blue: 0.30)
+              static let crimson = Color(red: 1.00, green: 0.20, blue: 0.37)
+          }
+
+          struct AnimatedLEDBorder: ViewModifier {
+              var cornerRadius: CGFloat = 20
+              var lineWidth: CGFloat = 2.0
+              var colors: [Color] = [C17Theme.cyan, C17Theme.violet, C17Theme.magenta, C17Theme.cyan]
+              var glowRadius: CGFloat = 10
+              @State private var angle: Double = 0
+
+              func body(content: Content) -> some View {
+                  content
+                      .overlay(
+                          RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                              .stroke(
+                                  AngularGradient(
+                                      gradient: Gradient(colors: colors),
+                                      center: .center,
+                                      angle: .degrees(angle)
+                                  ),
+                                  lineWidth: lineWidth
+                              )
+                              .shadow(color: colors.first?.opacity(0.65) ?? .cyan.opacity(0.65), radius: glowRadius)
+                      )
+                      .onAppear {
+                          withAnimation(.linear(duration: 4.5).repeatForever(autoreverses: false)) {
+                              angle = 360
+                          }
+                      }
+              }
+          }
+
+          struct NeonGlassCard: ViewModifier {
+              var cornerRadius: CGFloat = 22
+              var ledColors: [Color] = [C17Theme.cyan, C17Theme.violet, C17Theme.magenta, C17Theme.cyan]
+              var lineWidth: CGFloat = 1.6
+
+              func body(content: Content) -> some View {
+                  content
+                      .background(
+                          ZStack {
+                              RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                  .fill(.ultraThinMaterial)
+                              RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                  .fill(
+                                      LinearGradient(
+                                          colors: [
+                                              Color.white.opacity(0.12),
+                                              Color(red: 0.06, green: 0.09, blue: 0.20).opacity(0.64),
+                                              Color(red: 0.02, green: 0.03, blue: 0.09).opacity(0.80)
+                                          ],
+                                          startPoint: .topLeading,
+                                          endPoint: .bottomTrailing
+                                      )
+                                  )
+                              RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                  .stroke(
+                                      LinearGradient(
+                                          colors: [Color.white.opacity(0.38), Color.clear, Color.white.opacity(0.08)],
+                                          startPoint: .topLeading,
+                                          endPoint: .bottomTrailing
+                                      ),
+                                      lineWidth: 1
+                                  )
+                          }
+                      )
+                      .modifier(AnimatedLEDBorder(cornerRadius: cornerRadius, lineWidth: lineWidth, colors: ledColors, glowRadius: 8))
+                      .shadow(color: Color.black.opacity(0.55), radius: 18, x: 0, y: 10)
+              }
+          }
+
+          extension View {
+              func neonGlassCard(
+                  cornerRadius: CGFloat = 22,
+                  ledColors: [Color] = [C17Theme.cyan, C17Theme.violet, C17Theme.magenta, C17Theme.cyan],
+                  lineWidth: CGFloat = 1.6
+              ) -> some View {
+                  modifier(NeonGlassCard(cornerRadius: cornerRadius, ledColors: ledColors, lineWidth: lineWidth))
+              }
+          }
+
+          struct Cyber3DBackground: View {
+              @State private var pulse = false
+              var body: some View {
+                  ZStack {
+                      LinearGradient(
+                          colors: [C17Theme.bgTop, C17Theme.bgMid, C17Theme.bgBottom],
+                          startPoint: .topLeading,
+                          endPoint: .bottomTrailing
+                      )
+                      .ignoresSafeArea()
+
+                      Circle()
+                          .fill(C17Theme.cyan.opacity(0.18))
+                          .frame(width: 280, height: 280)
+                          .blur(radius: 70)
+                          .offset(x: pulse ? -110 : -70, y: pulse ? -220 : -170)
+
+                      Circle()
+                          .fill(C17Theme.magenta.opacity(0.16))
+                          .frame(width: 300, height: 300)
+                          .blur(radius: 80)
+                          .offset(x: pulse ? 130 : 85, y: pulse ? 210 : 160)
+
+                      Circle()
+                          .fill(C17Theme.violet.opacity(0.15))
+                          .frame(width: 240, height: 240)
+                          .blur(radius: 75)
+                          .offset(x: pulse ? 40 : -30, y: 20)
+
+                      GeometryReader { geo in
+                          Canvas { ctx, size in
+                              let step: CGFloat = 34
+                              var path = Path()
+                              for x in stride(from: 0, through: size.width, by: step) {
+                                  path.move(to: CGPoint(x: x, y: 0))
+                                  path.addLine(to: CGPoint(x: x, y: size.height))
+                              }
+                              for y in stride(from: 0, through: size.height, by: step) {
+                                  path.move(to: CGPoint(x: 0, y: y))
+                                  path.addLine(to: CGPoint(x: size.width, y: y))
+                              }
+                              ctx.stroke(path, with: .color(C17Theme.cyan.opacity(0.06)), lineWidth: 0.7)
+                          }
+                          .rotation3DEffect(.degrees(45), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+                          .offset(y: geo.size.height * 0.25)
+                          .mask(
+                              LinearGradient(
+                                  colors: [.clear, .white.opacity(0.6), .white],
+                                  startPoint: .top,
+                                  endPoint: .bottom
+                              )
+                          )
+                      }
+                      .ignoresSafeArea()
+                  }
+                  .onAppear {
+                      withAnimation(.easeInOut(duration: 6.0).repeatForever(autoreverses: true)) {
+                          pulse.toggle()
+                      }
+                  }
+              }
+          }
+
+          struct C17Brand3DTitle: View {
+              var fontSize: CGFloat = 26
+              var showSubtitle: Bool = true
+              var body: some View {
+                  VStack(spacing: 4) {
+                      ZStack {
+                          Text("C17Tools - Công Nghệ")
+                              .font(.system(size: fontSize, weight: .black, design: .rounded))
+                              .foregroundColor(C17Theme.violet.opacity(0.75))
+                              .offset(x: 2.2, y: 2.8)
+                          Text("C17Tools - Công Nghệ")
+                              .font(.system(size: fontSize, weight: .black, design: .rounded))
+                              .foregroundColor(C17Theme.magenta.opacity(0.6))
+                              .offset(x: -1.4, y: 1.6)
+                          Text("C17Tools - Công Nghệ")
+                              .font(.system(size: fontSize, weight: .black, design: .rounded))
+                              .foregroundStyle(
+                                  LinearGradient(
+                                      colors: [.white, C17Theme.cyan, C17Theme.violet],
+                                      startPoint: .topLeading,
+                                      endPoint: .bottomTrailing
+                                  )
+                              )
+                              .shadow(color: C17Theme.cyan.opacity(0.75), radius: 10, x: 0, y: 0)
+                      }
+                      if showSubtitle {
+                          Text("AI MOD ENGINE • ZERO-TRUST SECURITY • v5.1")
+                              .font(.system(size: 10, weight: .bold, design: .monospaced))
+                              .tracking(2.0)
+                              .foregroundColor(C17Theme.cyan.opacity(0.85))
+                      }
+                  }
+              }
+          }
+
+          // MARK: - 2. PROCEDURAL FUN SOUND FX ENGINE
+          enum SoundEffectKind {
+              case tap, toggleOn, toggleOff, success, error, notify, newGame
+          }
+
+          final class SoundFXEngine: ObservableObject {
+              static let shared = SoundFXEngine()
+              @Published var isEnabled: Bool {
+                  didSet { UserDefaults.standard.set(isEnabled, forKey: "c17_sound_fx_enabled") }
+              }
+
+              private var wavCache: [SoundEffectKind: Data] = [:]
+              private var players: [AVAudioPlayer] = []
+
+              private init() {
+                  if UserDefaults.standard.object(forKey: "c17_sound_fx_enabled") == nil {
+                      self.isEnabled = true
+                  } else {
+                      self.isEnabled = UserDefaults.standard.bool(forKey: "c17_sound_fx_enabled")
+                  }
+                  configureAudioSession()
+                  prebuildSounds()
+              }
+
+              private func configureAudioSession() {
+                  do {
+                      let session = AVAudioSession.sharedInstance()
+                      try session.setCategory(.ambient, options: [.mixWithOthers])
+                      try session.setActive(true)
+                  } catch {}
+              }
+
+              private func prebuildSounds() {
+                  wavCache[.tap] = makeChirpWAV(notes: [(680, 1080, 0.048)], volume: 0.30)
+                  wavCache[.toggleOn] = makeChirpWAV(notes: [(523.25, 523.25, 0.05), (659.25, 659.25, 0.05), (783.99, 1046.5, 0.09)], volume: 0.36)
+                  wavCache[.toggleOff] = makeChirpWAV(notes: [(740, 520, 0.06), (520, 340, 0.08)], volume: 0.32)
+                  wavCache[.success] = makeChirpWAV(notes: [(659.25, 659.25, 0.065), (987.77, 1318.5, 0.13)], volume: 0.38)
+                  wavCache[.error] = makeChirpWAV(notes: [(290, 240, 0.08), (220, 165, 0.11)], volume: 0.36)
+                  wavCache[.notify] = makeChirpWAV(notes: [(880, 880, 0.06), (1318.5, 1318.5, 0.12)], volume: 0.34)
+                  wavCache[.newGame] = makeChirpWAV(notes: [(587.33, 587.33, 0.06), (880, 880, 0.06), (1174.66, 1567.98, 0.14)], volume: 0.40)
+              }
+
+              private func makeChirpWAV(notes: [(Double, Double, Double)], volume: Double) -> Data {
+                  let sampleRate: Double = 44100
+                  var samples: [Int16] = []
+                  for (fStart, fEnd, dur) in notes {
+                      let count = Int(sampleRate * dur)
+                      var phase: Double = 0
+                      for i in 0..<count {
+                          let t = Double(i) / Double(max(count - 1, 1))
+                          let freq = fStart + (fEnd - fStart) * t
+                          phase += 2.0 * Double.pi * freq / sampleRate
+                          let attack = min(1.0, t / 0.12)
+                          let release = min(1.0, (1.0 - t) / 0.25)
+                          let env = attack * release
+                          let wave = (sin(phase) * 0.78 + sin(phase * 2.0) * 0.22) * env * volume
+                          let clamped = max(-1.0, min(1.0, wave))
+                          samples.append(Int16(clamped * Double(Int16.max)))
+                      }
+                  }
+                  return encodePCM16WAV(samples: samples, sampleRate: UInt32(sampleRate))
+              }
+
+              private func encodePCM16WAV(samples: [Int16], sampleRate: UInt32) -> Data {
+                  var data = Data()
+                  let dataSize = UInt32(samples.count * 2)
+                  let fileSize = 36 + dataSize
+                  let byteRate = sampleRate * 2
+                  let blockAlign: UInt16 = 2
+                  let bitsPerSample: UInt16 = 16
+                  let channels: UInt16 = 1
+                  let audioFormat: UInt16 = 1
+                  let subchunk1Size: UInt32 = 16
+
+                  data.append("RIFF".data(using: .ascii)!)
+                  data.append(withUnsafeBytes(of: fileSize.littleEndian) { Data($0) })
+                  data.append("WAVE".data(using: .ascii)!)
+                  data.append("fmt ".data(using: .ascii)!)
+                  data.append(withUnsafeBytes(of: subchunk1Size.littleEndian) { Data($0) })
+                  data.append(withUnsafeBytes(of: audioFormat.littleEndian) { Data($0) })
+                  data.append(withUnsafeBytes(of: channels.littleEndian) { Data($0) })
+                  data.append(withUnsafeBytes(of: sampleRate.littleEndian) { Data($0) })
+                  data.append(withUnsafeBytes(of: byteRate.littleEndian) { Data($0) })
+                  data.append(withUnsafeBytes(of: blockAlign.littleEndian) { Data($0) })
+                  data.append(withUnsafeBytes(of: bitsPerSample.littleEndian) { Data($0) })
+                  data.append("data".data(using: .ascii)!)
+                  data.append(withUnsafeBytes(of: dataSize.littleEndian) { Data($0) })
+                  samples.withUnsafeBufferPointer { buf in
+                      data.append(UnsafeBufferPointer(start: buf.baseAddress, count: buf.count))
+                  }
+                  return data
+              }
+
+              func play(_ kind: SoundEffectKind, haptic: Bool = true) {
+                  DispatchQueue.main.async {
+                      if haptic {
+                          switch kind {
+                          case .tap: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                          case .toggleOn, .toggleOff: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                          case .success, .newGame: UINotificationFeedbackGenerator().notificationOccurred(.success)
+                          case .error: UINotificationFeedbackGenerator().notificationOccurred(.error)
+                          case .notify: UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                          }
+                      }
+                      guard self.isEnabled, let wav = self.wavCache[kind] else { return }
+                      self.players.removeAll { !$0.isPlaying }
+                      do {
+                          let player = try AVAudioPlayer(data: wav)
+                          player.prepareToPlay()
+                          player.play()
+                          self.players.append(player)
+                      } catch {
+                          AudioServicesPlaySystemSound(1104)
+                      }
+                  }
+              }
+          }
+
+          // MARK: - 3. AUTOMATIC NEON NOTICE SYSTEM
+          enum NoticeStyle {
+              case success, error, warning, info, newGame
+
+              var accent: Color {
+                  switch self {
+                  case .success: return C17Theme.emerald
+                  case .error: return C17Theme.crimson
+                  case .warning: return C17Theme.gold
+                  case .info: return C17Theme.cyan
+                  case .newGame: return C17Theme.magenta
+                  }
+              }
+
+              var icon: String {
+                  switch self {
+                  case .success: return "checkmark.seal.fill"
+                  case .error: return "xmark.octagon.fill"
+                  case .warning: return "exclamationmark.triangle.fill"
+                  case .info: return "sparkles"
+                  case .newGame: return "gamecontroller.fill"
+                  }
+              }
+
+              var sound: SoundEffectKind {
+                  switch self {
+                  case .success: return .success
+                  case .error: return .error
+                  case .warning: return .notify
+                  case .info: return .tap
+                  case .newGame: return .newGame
+                  }
+              }
+          }
+
+          struct AppNotice: Identifiable, Equatable {
+              let id = UUID()
+              let title: String
+              let message: String
+              let style: NoticeStyle
+              let duration: TimeInterval
+          }
+
+          @MainActor
+          final class NoticeManager: ObservableObject {
+              static let shared = NoticeManager()
+              @Published var activeNotices: [AppNotice] = []
+
+              func show(_ title: String, _ message: String, style: NoticeStyle = .info, duration: TimeInterval = 3.2, silent: Bool = false) {
+                  let notice = AppNotice(title: title, message: message, style: style, duration: duration)
+                  if !silent { SoundFXEngine.shared.play(style.sound) }
+                  withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                      activeNotices.insert(notice, at: 0)
+                      if activeNotices.count > 3 {
+                          activeNotices = Array(activeNotices.prefix(3))
+                      }
+                  }
+                  Task {
+                      try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                      dismiss(notice.id)
+                  }
+              }
+
+              func dismiss(_ id: UUID) {
+                  withAnimation(.easeOut(duration: 0.25)) {
+                      activeNotices.removeAll { $0.id == id }
+                  }
+              }
+          }
+
+          struct NoticeOverlayContainer: View {
+              @ObservedObject var manager = NoticeManager.shared
+
+              var body: some View {
+                  VStack(spacing: 8) {
+                      ForEach(manager.activeNotices) { notice in
+                          HStack(spacing: 12) {
+                              ZStack {
+                                  Circle()
+                                      .fill(notice.style.accent.opacity(0.22))
+                                      .frame(width: 36, height: 36)
+                                  Image(systemName: notice.style.icon)
+                                      .font(.system(size: 16, weight: .bold))
+                                      .foregroundColor(notice.style.accent)
+                              }
+                              VStack(alignment: .leading, spacing: 2) {
+                                  Text(notice.title)
+                                      .font(.system(size: 13, weight: .heavy, design: .rounded))
+                                      .foregroundColor(.white)
+                                      .lineLimit(1)
+                                  Text(notice.message)
+                                      .font(.system(size: 11.5, weight: .medium))
+                                      .foregroundColor(.white.opacity(0.86))
+                                      .lineLimit(2)
+                              }
+                              Spacer(minLength: 4)
+                              Button {
+                                  manager.dismiss(notice.id)
+                              } label: {
+                                  Image(systemName: "xmark")
+                                      .font(.system(size: 11, weight: .bold))
+                                      .foregroundColor(.white.opacity(0.6))
+                                      .padding(6)
+                              }
+                          }
+                          .padding(.horizontal, 14)
+                          .padding(.vertical, 10)
+                          .neonGlassCard(
+                              cornerRadius: 16,
+                              ledColors: [notice.style.accent, C17Theme.cyan, notice.style.accent],
+                              lineWidth: 1.5
+                          )
+                          .transition(.move(edge: .top).combined(with: .opacity))
+                      }
+                      Spacer()
+                  }
+                  .padding(.horizontal, 14)
+                  .padding(.top, 8)
+                  .allowsHitTesting(!manager.activeNotices.isEmpty)
+              }
+          }
+
+          // MARK: - 4. LOCAL PUSH NOTIFICATION MANAGER
+          final class LocalNotificationManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+              static let shared = LocalNotificationManager()
+              @Published var authStatus: UNAuthorizationStatus = .notDetermined
+
+              override private init() {
+                  super.init()
+                  UNUserNotificationCenter.current().delegate = self
+                  refreshStatus()
+              }
+
+              func refreshStatus() {
+                  UNUserNotificationCenter.current().getNotificationSettings { settings in
+                      DispatchQueue.main.async {
+                          self.authStatus = settings.authorizationStatus
+                      }
+                  }
+              }
+
+              func requestPermission(showNotice: Bool = true) {
+                  UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
+                      DispatchQueue.main.async {
+                          self.refreshStatus()
+                          if showNotice {
+                              if granted {
+                                  NoticeManager.shared.show("Đã bật thông báo", "Bạn sẽ nhận thông báo ngay khi C17Tools ra mắt Game mới hoặc bảo trì xong.", style: .success)
+                              } else {
+                                  NoticeManager.shared.show("Chưa cấp quyền thông báo", "Vào Cài đặt iPhone để bật thông báo tự động cho Game mới.", style: .warning)
+                              }
+                          }
+                      }
+                  }
+              }
+
+              func pushSystemNotification(id: String, title: String, body: String) {
+                  let content = UNMutableNotificationContent()
+                  content.title = title
+                  content.body = body
+                  content.sound = .default
+                  let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+                  let req = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
+                  UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+              }
+
+              func userNotificationCenter(
+                  _ center: UNUserNotificationCenter,
+                  willPresent notification: UNNotification,
+                  withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+              ) {
+                  completionHandler([.banner, .sound, .list])
+              }
+          }
+
+          // MARK: - 5. SECURITY GUARD, HARDWARE FINGERPRINT & KEYCHAIN
+          enum SecurityGuard {
+              static func auditEnvironment() -> String? {
+                  var info = kinfo_proc()
+                  var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+                  var size = MemoryLayout<kinfo_proc>.stride
+                  if sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0 {
+                      if (info.kp_proc.p_flag & P_TRACED) != 0 {
+                          return "Phát hiện trình gỡ lỗi (Debugger)"
+                      }
+                  }
+                  let suspicious = ["frida", "cycript", "substrate", "substitute", "ellekit", "shadow", "sslkill", "flex", "igamegod", "satella"]
+                  let count = _dyld_image_count()
+                  for i in 0..<count {
+                      if let cname = _dyld_get_image_name(i) {
+                          let lower = String(cString: cname).lowercased()
+                          for bad in suspicious where lower.contains(bad) {
+                              return "Phát hiện công cụ can thiệp bộ nhớ"
+                          }
+                      }
+                  }
+                  if let proxySettings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() as? [String: Any] {
+                      let httpEnable = (proxySettings[kCFNetworkProxiesHTTPEnable as String] as? Int) ?? 0
+                      if httpEnable == 1 {
+                          return "Phát hiện Proxy chặn gói tin (MITM)"
+                      }
+                  }
+                  return nil
+              }
+
+              static func deviceModelIdentifier() -> String {
+                  var sysinfo = utsname()
+                  uname(&sysinfo)
+                  let mirror = Mirror(reflecting: sysinfo.machine)
+                  return mirror.children.reduce("") { acc, elem in
+                      guard let v = elem.value as? Int8, v != 0 else { return acc }
+                      return acc + String(UnicodeScalar(UInt8(v)))
+                  }
+              }
+
+              static func deviceHash() -> String {
+                  if let saved = SecureKeychain.read("c17_device_fp"), saved.count == 64 {
+                      return saved
+                  }
+                  let vendor = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+                  let raw = "\(vendor)|\(deviceModelIdentifier())|C17TOOLS-V5"
+                  let digest = SHA256.hash(data: Data(raw.utf8))
+                  let hex = digest.map { String(format: "%02x", $0) }.joined()
+                  SecureKeychain.save("c17_device_fp", value: hex)
+                  return hex
+              }
+          }
+
+          enum SecureKeychain {
+              static func save(_ key: String, value: String) {
+                  let data = Data(value.utf8)
+                  let query: [String: Any] = [
+                      kSecClass as String: kSecClassGenericPassword,
+                      kSecAttrService as String: "com.c17tools.congnghe.vault",
+                      kSecAttrAccount as String: key
+                  ]
+                  SecItemDelete(query as CFDictionary)
+                  var add = query
+                  add[kSecValueData as String] = data
+                  add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+                  SecItemAdd(add as CFDictionary, nil)
+              }
+
+              static func read(_ key: String) -> String? {
+                  let query: [String: Any] = [
+                      kSecClass as String: kSecClassGenericPassword,
+                      kSecAttrService as String: "com.c17tools.congnghe.vault",
+                      kSecAttrAccount as String: key,
+                      kSecReturnData as String: true,
+                      kSecMatchLimit as String: kSecMatchLimitOne
+                  ]
+                  var ref: AnyObject?
+                  let status = SecItemCopyMatching(query as CFDictionary, &ref)
+                  guard status == errSecSuccess, let data = ref as? Data else { return nil }
+                  return String(data: data, encoding: .utf8)
+              }
+
+              static func delete(_ key: String) {
+                  let query: [String: Any] = [
+                      kSecClass as String: kSecClassGenericPassword,
+                      kSecAttrService as String: "com.c17tools.congnghe.vault",
+                      kSecAttrAccount as String: key
+                  ]
+                  SecItemDelete(query as CFDictionary)
+              }
+          }
+
+          // MARK: - 6. FPS MONITOR
+          final class FPSMonitor: ObservableObject {
+              static let shared = FPSMonitor()
+              @Published var currentFPS: Int = 60
+              @Published var targetUIFPS: Int {
+                  didSet {
+                      UserDefaults.standard.set(targetUIFPS, forKey: "c17_ui_fps")
+                      applyTargetFPS()
+                  }
+              }
+              @Published var showFPSOverlay: Bool {
+                  didSet { UserDefaults.standard.set(showFPSOverlay, forKey: "c17_show_fps_overlay") }
+              }
+
+              private var displayLink: CADisplayLink?
+              private var lastTimestamp: CFTimeInterval = 0
+              private var frameCount: Int = 0
+              var maxDeviceFPS: Int { UIScreen.main.maximumFramesPerSecond }
+
+              private init() {
+                  let saved = UserDefaults.standard.integer(forKey: "c17_ui_fps")
+                  self.targetUIFPS = saved > 0 ? saved : min(120, UIScreen.main.maximumFramesPerSecond)
+                  self.showFPSOverlay = UserDefaults.standard.bool(forKey: "c17_show_fps_overlay")
+                  let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+                  self.displayLink = link
+                  applyTargetFPS()
+                  link.add(to: .main, forMode: .common)
+              }
+
+              private func applyTargetFPS() {
+                  guard let link = displayLink else { return }
+                  let maxHz = Float(max(30, maxDeviceFPS))
+                  let clamped = Float(min(targetUIFPS, maxDeviceFPS))
+                  link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: maxHz, preferred: clamped)
+              }
+
+              @objc private func tick(_ link: CADisplayLink) {
+                  if lastTimestamp == 0 { lastTimestamp = link.timestamp; return }
+                  frameCount += 1
+                  let delta = link.timestamp - lastTimestamp
+                  if delta >= 0.5 {
+                      let fps = Int(round(Double(frameCount) / delta))
+                      DispatchQueue.main.async { self.currentFPS = fps }
+                      frameCount = 0
+                      lastTimestamp = link.timestamp
+                  }
+              }
+          }
+
+          // MARK: - 7. DATA MODELS (GAMES + KEY + BACCARAT TABLES)
+          struct SyncedGame: Identifiable, Codable, Equatable {
+              var id: String { gameKey }
+              let gameKey: String
+              let gameName: String
+              let gameUrl: String
+              let logoUrl: String
+              let color: String
+              let tagline: String
+              let category: String
+              let apiMode: String
+              let isHot: Bool
+              let pingMs: Int
+              let isMaintenance: Bool
+              let maintenanceMessage: String
+
+              var isBaccarat: Bool {
+                  let cat = category.lowercased()
+                  let k = gameKey.lowercased()
+                  return cat == "baccarat" || k.contains("bcr") || k.contains("baccarat") || k.contains("sexy")
+              }
+
+              enum CodingKeys: String, CodingKey {
+                  case gameKey = "game_key"
+                  case gameName = "game_name"
+                  case gameUrl = "game_url"
+                  case logoUrl = "logo_url"
+                  case color, tagline, category
+                  case apiMode = "api_mode"
+                  case isHot = "is_hot"
+                  case pingMs = "ping_ms"
+                  case isMaintenance = "is_maintenance"
+                  case maintenanceMessage = "maintenance_message"
+              }
+          }
+
+          struct BaccaratTableItem: Identifiable, Codable, Equatable {
+              var id: String { tableId }
+              let tableId: String
+              let tableName: String
+              let isVip: Bool
+              let isLive: Bool
+              let phienHienTai: Int
+              let nextPhien: Int
+              let maDuDoan: String
+              let duDoan: String
+              let tyLeTinCay: Int
+              let ketQuaCuoi: String
+              let loaiCau: String
+              let lichSuGanNhat: String
+              let tongVan: Int
+              let bankerCount: Int
+              let playerCount: Int
+              let tieCount: Int
+
+              enum CodingKeys: String, CodingKey {
+                  case tableId = "table_id"
+                  case tableName = "table_name"
+                  case isVip = "is_vip"
+                  case isLive = "is_live"
+                  case phienHienTai = "phien_hien_tai"
+                  case nextPhien = "next_phien"
+                  case maDuDoan = "ma_du_doan"
+                  case duDoan = "du_doan"
+                  case tyLeTinCay = "ty_le_tin_cay"
+                  case ketQuaCuoi = "ket_qua_cuoi"
+                  case loaiCau = "loai_cau"
+                  case lichSuGanNhat = "lich_su_gan_nhat"
+                  case tongVan = "tong_van"
+                  case bankerCount = "banker_count"
+                  case playerCount = "player_count"
+                  case tieCount = "tie_count"
+              }
+          }
+
+          struct KeyStatusInfo: Codable {
+              let keyCode: String
+              let packageName: String
+              let statusLabel: String
+              let isLifetime: Bool
+              let activatedAt: String
+              let expiresAt: String
+              let expiresAtTs: Double
+              let serverNowTs: Double
+              let usedDevices: Int
+              let maxDevices: Int
+
+              enum CodingKeys: String, CodingKey {
+                  case keyCode = "key_code"
+                  case packageName = "package_name"
+                  case statusLabel = "status_label"
+                  case isLifetime = "is_lifetime"
+                  case activatedAt = "activated_at"
+                  case expiresAt = "expires_at"
+                  case expiresAtTs = "expires_at_ts"
+                  case serverNowTs = "server_now_ts"
+                  case usedDevices = "used_devices"
+                  case maxDevices = "max_devices"
+              }
+          }
+
+          struct PredictionData: Equatable {
+              var phien: String = "---"
+              var duDoan: String = "ĐANG PHÂN TÍCH..."
+              var tiLe: String = "--%"
+              var tableName: String = ""
+              var maDuDoan: String = ""
+              var beadHistory: String = ""
+              var isBaccarat: Bool = false
+              var updatedAt: Date = Date()
+          }
+
+          // MARK: - 8. ZERO-TRUST ENCRYPTED TRANSPORT
+          actor SessionVault {
+              var sessionId: String = ""
+              var rollingToken: String = ""
+              var sessionAESKey: SymmetricKey?
+              var sessionHMACKey: SymmetricKey?
+
+              func update(sid: String, token: String, aesHex: String, hmacHex: String) {
+                  self.sessionId = sid
+                  self.rollingToken = token
+                  if let aData = Data(hexString: aesHex), aData.count == 32 {
+                      self.sessionAESKey = SymmetricKey(data: aData)
+                  }
+                  if let hData = Data(hexString: hmacHex), hData.count == 32 {
+                      self.sessionHMACKey = SymmetricKey(data: hData)
+                  }
+              }
+
+              func rotateToken(_ newToken: String) {
+                  if !newToken.isEmpty { self.rollingToken = newToken }
+              }
+
+              func clear() {
+                  sessionId = ""
+                  rollingToken = ""
+                  sessionAESKey = nil
+                  sessionHMACKey = nil
+              }
+          }
+
+          extension Data {
+              init?(hexString: String) {
+                  let chars = Array(hexString)
+                  guard chars.count % 2 == 0 else { return nil }
+                  var bytes = [UInt8]()
+                  bytes.reserveCapacity(chars.count / 2)
+                  for i in stride(from: 0, to: chars.count, by: 2) {
+                      guard let b = UInt8(String(chars[i...i+1]), radix: 16) else { return nil }
+                      bytes.append(b)
+                  }
+                  self = Data(bytes)
+              }
+
+              var hexString: String { map { String(format: "%02x", $0) }.joined() }
+          }
+
+          final class SecureTransport {
+              static let shared = SecureTransport()
+              let vault = SessionVault()
+              private let session: URLSession
+
+              private init() {
+                  let cfg = URLSessionConfiguration.ephemeral
+                  cfg.timeoutIntervalForRequest = 14
+                  cfg.timeoutIntervalForResource = 20
+                  cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+                  cfg.connectionProxyDictionary = [:]
+                  self.session = URLSession(configuration: cfg)
+              }
+
+              private func rootAESKey() -> SymmetricKey {
+                  SymmetricKey(data: SHA256.hash(data: Data(VaultSecrets.aesSecret.utf8)))
+              }
+
+              private func rootHMACKey() -> SymmetricKey {
+                  SymmetricKey(data: SHA256.hash(data: Data(VaultSecrets.hmacSecret.utf8)))
+              }
+
+              func postEncrypted(action: String, payload: [String: Any], useSessionKeys: Bool = true) async throws -> [String: Any] {
+                  if let issue = SecurityGuard.auditEnvironment() {
+                      throw NSError(domain: "C17Sec", code: 999, userInfo: [NSLocalizedDescriptionKey: issue])
+                  }
+                  guard let url = URL(string: VaultSecrets.syncURL) else {
+                      throw NSError(domain: "C17Net", code: -1, userInfo: [NSLocalizedDescriptionKey: "URL đồng bộ không hợp lệ"])
+                  }
+
+                  let sid = await vault.sessionId
+                  let rToken = await vault.rollingToken
+                  let activeAES = (useSessionKeys ? await vault.sessionAESKey : nil) ?? rootAESKey()
+                  let activeHMAC = (useSessionKeys ? await vault.sessionHMACKey : nil) ?? rootHMACKey()
+                  let sendSid = (useSessionKeys && !sid.isEmpty) ? sid : ""
+
+                  let ts = String(Int(Date().timeIntervalSince1970))
+                  let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+                  let challenge = String(UUID().uuidString.prefix(16)).lowercased()
+
+                  var bodyDict = payload
+                  bodyDict["action"] = action
+                  bodyDict["device_hash"] = SecurityGuard.deviceHash()
+                  bodyDict["device_name"] = "\(UIDevice.current.name) (\(SecurityGuard.deviceModelIdentifier()))"
+                  bodyDict["ios_version"] = UIDevice.current.systemVersion
+                  bodyDict["app_version"] = "5.1.0"
+                  bodyDict["challenge"] = challenge
+                  if !rToken.isEmpty && useSessionKeys {
+                      bodyDict["rolling_token"] = rToken
+                  }
+
+                  let plainData = try JSONSerialization.data(withJSONObject: bodyDict)
+                  let iv = AES.GCM.Nonce()
+                  let sealed = try AES.GCM.seal(plainData, using: activeAES, nonce: iv)
+                  let ivB64 = Data(iv).base64EncodedString()
+                  let ctB64 = sealed.ciphertext.base64EncodedString()
+                  let tagB64 = sealed.tag.base64EncodedString()
+
+                  let envData = try JSONSerialization.data(withJSONObject: ["iv": ivB64, "ct": ctB64, "tag": tagB64])
+                  let sigInput = "\(ts).\(nonce).\(sendSid).\(ivB64).\(ctB64).\(tagB64)"
+                  let mac = HMAC<SHA256>.authenticationCode(for: Data(sigInput.utf8), using: activeHMAC)
+
+                  var req = URLRequest(url: url)
+                  req.httpMethod = "POST"
+                  req.httpBody = envData
+                  req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                  req.setValue(ts, forHTTPHeaderField: "X-C17-Ts")
+                  req.setValue(nonce, forHTTPHeaderField: "X-C17-Nonce")
+                  req.setValue(sendSid, forHTTPHeaderField: "X-C17-Sid")
+                  req.setValue(Data(mac).hexString, forHTTPHeaderField: "X-C17-Sig")
+
+                  let (respData, httpResp) = try await session.data(for: req)
+                  guard let http = httpResp as? HTTPURLResponse,
+                        let json = try JSONSerialization.jsonObject(with: respData) as? [String: Any] else {
+                      throw NSError(domain: "C17Net", code: -2, userInfo: [NSLocalizedDescriptionKey: "Phản hồi máy chủ không hợp lệ"])
+                  }
+
+                  if let rIv = json["iv"] as? String,
+                     let rCt = json["ct"] as? String,
+                     let rTag = json["tag"] as? String,
+                     let ivData = Data(base64Encoded: rIv),
+                     let ctData = Data(base64Encoded: rCt),
+                     let tagData = Data(base64Encoded: rTag) {
+                      let box = try AES.GCM.SealedBox(nonce: AES.GCM.Nonce(data: ivData), ciphertext: ctData, tag: tagData)
+                      let decrypted = try AES.GCM.open(box, using: activeAES)
+                      guard let decoded = try JSONSerialization.jsonObject(with: decrypted) as? [String: Any] else {
+                          throw NSError(domain: "C17Crypto", code: -3, userInfo: [NSLocalizedDescriptionKey: "Giải mã dữ liệu thất bại"])
+                      }
+                      let expectedProof = Data(
+                          HMAC<SHA256>.authenticationCode(for: Data("PROOF|\(challenge)|\(nonce)".utf8), using: activeHMAC)
+                      ).hexString
+                      guard let serverProof = decoded["proof"] as? String, serverProof == expectedProof else {
+                          throw NSError(domain: "C17Sec", code: 998, userInfo: [NSLocalizedDescriptionKey: "Xác thực chữ ký máy chủ thất bại (Anti-Crack)"])
+                      }
+                      if let nextToken = decoded["next_token"] as? String {
+                          await vault.rotateToken(nextToken)
+                      }
+                      return decoded
+                  }
+                  if http.statusCode >= 400 && json["message"] == nil {
+                      throw NSError(domain: "C17Net", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Lỗi HTTP \(http.statusCode)"])
+                  }
+                  return json
+              }
+          }
+
+          // MARK: - 9. FLOATING MOD MENU WINDOW (FREE FIRE STYLE - NO PIP)
+          final class PassThroughWindow: UIWindow {
+              override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+                  guard let root = rootViewController?.view else { return nil }
+                  let hit = super.hitTest(point, with: event)
+                  if hit == self || hit == root { return nil }
+                  return hit
+              }
+          }
+
+          @MainActor
+          final class FloatingModMenuController: NSObject, ObservableObject {
+              static let shared = FloatingModMenuController()
+
+              @Published var isVisible: Bool = false
+              @Published var isHUDExpanded: Bool = true
+              @Published var activeGame: SyncedGame?
+              @Published var prediction: PredictionData = PredictionData()
+              @Published var isConnected: Bool = false
+
+              private var overlayWindow: PassThroughWindow?
+              private var robotHost: UIHostingController<FloatingRobotOrbView>?
+              private var hudHost: UIHostingController<FloatingGlassHUDView>?
+              private var onCloseRequested: (() -> Void)?
+
+              func show(for game: SyncedGame, isBaccarat: Bool, tableName: String = "", onClose: @escaping () -> Void) {
+                  self.activeGame = game
+                  self.onCloseRequested = onClose
+                  self.isVisible = true
+                  self.isHUDExpanded = true
+                  self.prediction.isBaccarat = isBaccarat
+                  if !tableName.isEmpty { self.prediction.tableName = tableName }
+
+                  let hudHeight: CGFloat = isBaccarat ? 190 : 158
+
+                  if let existingHud = hudHost?.view {
+                      existingHud.frame.size.height = hudHeight
+                      updateHUDVisibility()
+                      return
+                  }
+
+                  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                  guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+
+                  let win = PassThroughWindow(windowScene: scene)
+                  win.windowLevel = .alert + 50
+                  win.backgroundColor = .clear
+
+                  let rootVC = UIViewController()
+                  rootVC.view.backgroundColor = .clear
+                  win.rootViewController = rootVC
+                  win.isHidden = false
+                  self.overlayWindow = win
+
+                  // 1. Draggable Floating Robot Orb
+                  let rHost = UIHostingController(rootView: FloatingRobotOrbView(controller: self))
+                  rHost.view.backgroundColor = .clear
+                  rHost.view.frame = CGRect(x: 18, y: 132, width: 76, height: 76)
+                  rootVC.addChild(rHost)
+                  rootVC.view.addSubview(rHost.view)
+                  rHost.didMove(toParent: rootVC)
+                  rHost.view.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:))))
+                  self.robotHost = rHost
+
+                  // 2. Separate Draggable Transparent Neon Glass HUD
+                  let hHost = UIHostingController(rootView: FloatingGlassHUDView(controller: self, onShutdown: { [weak self] in
+                      self?.onCloseRequested?()
+                  }))
+                  hHost.view.backgroundColor = .clear
+                  let screenW = scene.screen.bounds.width
+                  let hudW: CGFloat = min(296, screenW - 28)
+                  hHost.view.frame = CGRect(x: (screenW - hudW) / 2, y: 222, width: hudW, height: hudHeight)
+                  rootVC.addChild(hHost)
+                  rootVC.view.addSubview(hHost.view)
+                  hHost.didMove(toParent: rootVC)
+                  hHost.view.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:))))
+                  self.hudHost = hHost
+              }
+
+              func toggleHUD() {
+                  SoundFXEngine.shared.play(isHUDExpanded ? .toggleOff : .toggleOn)
+                  isHUDExpanded.toggle()
+                  updateHUDVisibility()
+              }
+
+              private func updateHUDVisibility() {
+                  guard let hudView = hudHost?.view else { return }
+                  UIView.animate(withDuration: 0.24, delay: 0, usingSpringWithDamping: 0.78, initialSpringVelocity: 0.6) {
+                      hudView.alpha = self.isHUDExpanded ? 1.0 : 0.0
+                      hudView.transform = self.isHUDExpanded ? .identity : CGAffineTransform(scaleX: 0.82, y: 0.82)
+                  }
+                  hudView.isUserInteractionEnabled = isHUDExpanded
+              }
+
+              func hideCompletely() {
+                  isVisible = false
+                  isConnected = false
+                  activeGame = nil
+                  prediction = PredictionData()
+                  robotHost?.view.removeFromSuperview()
+                  robotHost?.removeFromParent()
+                  robotHost = nil
+                  hudHost?.view.removeFromSuperview()
+                  hudHost?.removeFromParent()
+                  hudHost = nil
+                  overlayWindow?.isHidden = true
+                  overlayWindow?.rootViewController = nil
+                  overlayWindow = nil
+              }
+
+              @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+                  guard let targetView = gesture.view, let superview = targetView.superview else { return }
+                  let t = gesture.translation(in: superview)
+                  var center = CGPoint(x: targetView.center.x + t.x, y: targetView.center.y + t.y)
+                  let safe = superview.safeAreaInsets
+                  let hw = targetView.bounds.width / 2
+                  let hh = targetView.bounds.height / 2
+                  center.x = max(safe.left + hw + 6, min(superview.bounds.width - safe.right - hw - 6, center.x))
+                  center.y = max(safe.top + hh + 6, min(superview.bounds.height - safe.bottom - hh - 6, center.y))
+                  targetView.center = center
+                  gesture.setTranslation(.zero, in: superview)
+              }
+          }
+
+          struct FloatingRobotOrbView: View {
+              @ObservedObject var controller: FloatingModMenuController
+              @State private var spin = false
+              @State private var blink = false
+
+              var body: some View {
+                  Button {
+                      controller.toggleHUD()
+                  } label: {
+                      ZStack {
+                          Circle()
+                              .stroke(
+                                  AngularGradient(
+                                      colors: [C17Theme.cyan, C17Theme.violet, C17Theme.magenta, C17Theme.cyan],
+                                      center: .center,
+                                      angle: .degrees(spin ? 360 : 0)
+                                  ),
+                                  lineWidth: 3.0
+                              )
+                              .frame(width: 64, height: 64)
+                              .shadow(color: C17Theme.cyan.opacity(0.85), radius: 8)
+
+                          Circle()
+                              .fill(.ultraThinMaterial)
+                              .overlay(
+                                  Circle().fill(
+                                      RadialGradient(
+                                          colors: [C17Theme.cyan.opacity(0.35), Color.black.opacity(0.75)],
+                                          center: .topLeading,
+                                          startRadius: 4,
+                                          endRadius: 34
+                                      )
+                                  )
+                              )
+                              .frame(width: 56, height: 56)
+
+                          VStack(spacing: 3) {
+                              HStack(spacing: 7) {
+                                  Capsule()
+                                      .fill(controller.isConnected ? C17Theme.emerald : C17Theme.gold)
+                                      .frame(width: 9, height: blink ? 2 : 9)
+                                      .shadow(color: C17Theme.emerald, radius: 4)
+                                  Capsule()
+                                      .fill(controller.isConnected ? C17Theme.emerald : C17Theme.gold)
+                                      .frame(width: 9, height: blink ? 2 : 9)
+                                      .shadow(color: C17Theme.emerald, radius: 4)
+                              }
+                              Text(controller.prediction.isBaccarat ? "BCR" : "AI")
+                                  .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                                  .foregroundColor(.white)
+                          }
+                      }
+                  }
+                  .buttonStyle(.plain)
+                  .onAppear {
+                      withAnimation(.linear(duration: 3.2).repeatForever(autoreverses: false)) { spin = true }
+                      Timer.scheduledTimer(withTimeInterval: 3.6, repeats: true) { _ in
+                          withAnimation(.easeInOut(duration: 0.12)) { blink = true }
+                          DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                              withAnimation(.easeInOut(duration: 0.12)) { blink = false }
+                          }
+                      }
+                  }
+              }
+          }
+
+          struct FloatingGlassHUDView: View {
+              @ObservedObject var controller: FloatingModMenuController
+              var onShutdown: () -> Void
+
+              private var predColors: [Color] {
+                  let up = controller.prediction.duDoan.uppercased()
+                  let ma = controller.prediction.maDuDoan.uppercased()
+                  if ma == "B" || up.contains("BANKER") || up.contains("CÁI") {
+                      return [C17Theme.crimson, C17Theme.magenta]
+                  }
+                  if ma == "P" || up.contains("PLAYER") || up.contains("CON") {
+                      return [C17Theme.cyan, Color.blue]
+                  }
+                  if ma == "T" || up.contains("HÒA") || up.contains("HOA") || up.contains("TIE") {
+                      return [C17Theme.emerald, C17Theme.gold]
+                  }
+                  if up.contains("TÀI") || up.contains("TAI") || up.contains("CHẴN") {
+                      return [C17Theme.emerald, C17Theme.cyan]
+                  }
+                  return [C17Theme.magenta, C17Theme.gold]
+              }
+
+              private var headerTitle: String {
+                  if controller.prediction.isBaccarat && !controller.prediction.tableName.isEmpty {
+                      return "\(controller.activeGame?.gameName.uppercased() ?? "BACCARAT") • \(controller.prediction.tableName.uppercased())"
+                  }
+                  return controller.activeGame?.gameName.uppercased() ?? "C17TOOLS AI"
+              }
+
+              var body: some View {
+                  VStack(spacing: 8) {
+                      // Header (Full Game + Table Name)
+                      HStack(spacing: 7) {
+                          Circle()
+                              .fill(controller.isConnected ? C17Theme.emerald : C17Theme.gold)
+                              .frame(width: 8, height: 8)
+                              .shadow(color: controller.isConnected ? C17Theme.emerald : C17Theme.gold, radius: 5)
+                          Text(headerTitle)
+                              .font(.system(size: 11, weight: .black, design: .rounded))
+                              .foregroundColor(.white)
+                              .lineLimit(1)
+                              .minimumScaleFactor(0.75)
+                          Spacer()
+                          Button { controller.toggleHUD() } label: {
+                              Image(systemName: "minus.circle.fill").font(.system(size: 16)).foregroundColor(C17Theme.cyan)
+                          }
+                          Button {
+                              SoundFXEngine.shared.play(.toggleOff)
+                              onShutdown()
+                          } label: {
+                              Image(systemName: "power.circle.fill").font(.system(size: 16)).foregroundColor(C17Theme.crimson)
+                          }
+                      }
+
+                      // Phiên # & Tỉ Lệ
+                      HStack(spacing: 8) {
+                          VStack(alignment: .leading, spacing: 2) {
+                              Text(controller.prediction.isBaccarat ? "ĐÁNH PHIÊN" : "PHIÊN")
+                                  .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                  .foregroundColor(.white.opacity(0.65))
+                              Text("#\(controller.prediction.phien)")
+                                  .font(.system(size: 14, weight: .heavy, design: .monospaced))
+                                  .foregroundColor(C17Theme.cyan)
+                                  .lineLimit(1)
+                                  .minimumScaleFactor(0.7)
+                          }
+                          .frame(maxWidth: .infinity, alignment: .leading)
+                          .padding(.horizontal, 9)
+                          .padding(.vertical, 6)
+                          .background(Color.black.opacity(0.36))
+                          .cornerRadius(10)
+
+                          VStack(alignment: .trailing, spacing: 2) {
+                              Text("TỈ LỆ")
+                                  .font(.system(size: 8.5, weight: .bold, design: .monospaced))
+                                  .foregroundColor(.white.opacity(0.65))
+                              Text(controller.prediction.tiLe)
+                                  .font(.system(size: 15, weight: .black, design: .monospaced))
+                                  .foregroundColor(C17Theme.gold)
+                          }
+                          .padding(.horizontal, 9)
+                          .padding(.vertical, 6)
+                          .background(Color.black.opacity(0.36))
+                          .cornerRadius(10)
+                      }
+
+                      // Dự Đoán (Banker / Player / Hòa / Tài / Xỉu)
+                      HStack {
+                          Text("DỰ ĐOÁN")
+                              .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                              .foregroundColor(.white.opacity(0.75))
+                          Spacer()
+                          Text(controller.prediction.duDoan)
+                              .font(.system(size: 18, weight: .black, design: .rounded))
+                              .foregroundStyle(LinearGradient(colors: predColors, startPoint: .leading, endPoint: .trailing))
+                              .shadow(color: (predColors.first ?? C17Theme.cyan).opacity(0.75), radius: 8)
+                              .lineLimit(1)
+                              .minimumScaleFactor(0.75)
+                      }
+                      .padding(.horizontal, 11)
+                      .padding(.vertical, 7)
+                      .background(Color.white.opacity(0.08))
+                      .cornerRadius(12)
+
+                      // Mini LED Bead Road for Baccarat
+                      if controller.prediction.isBaccarat {
+                          let beads = Array(controller.prediction.beadHistory.suffix(12))
+                          HStack(spacing: 4) {
+                              ForEach(0..<12, id: \.self) { idx in
+                                  let ch = idx < beads.count ? String(beads[idx]) : ""
+                                  let isLast = !ch.isEmpty && idx == beads.count - 1
+                                  ZStack {
+                                      Circle()
+                                          .fill(beadColor(ch))
+                                          .frame(width: 17, height: 17)
+                                          .overlay(
+                                              Circle().stroke(isLast ? C17Theme.gold : Color.white.opacity(0.25), lineWidth: isLast ? 1.8 : 0.7)
+                                          )
+                                      Text(ch)
+                                          .font(.system(size: 8.5, weight: .black))
+                                          .foregroundColor(.white)
+                                  }
+                              }
+                          }
+                          .frame(maxWidth: .infinity)
+                          .padding(.vertical, 4)
+                          .background(Color.black.opacity(0.4))
+                          .cornerRadius(9)
+                      }
+                  }
+                  .padding(11)
+                  .neonGlassCard(
+                      cornerRadius: 20,
+                      ledColors: [predColors.first ?? C17Theme.cyan, C17Theme.violet, predColors.last ?? C17Theme.magenta, predColors.first ?? C17Theme.cyan],
+                      lineWidth: 2.0
+                  )
+              }
+
+              private func beadColor(_ ch: String) -> Color {
+                  switch ch {
+                  case "B": return C17Theme.crimson
+                  case "P": return Color(red: 0.02, green: 0.65, blue: 0.95)
+                  case "T": return C17Theme.emerald
+                  default: return Color.white.opacity(0.08)
+                  }
+              }
+          }
+
+          // MARK: - 10. FULL-SCREEN IN-APP GAME WEBVIEW
+          struct WebViewRepresentable: UIViewRepresentable {
+              let url: URL
+              func makeUIView(context: Context) -> WKWebView {
+                  let cfg = WKWebViewConfiguration()
+                  cfg.allowsInlineMediaPlayback = true
+                  cfg.mediaTypesRequiringUserActionForPlayback = []
+                  let wv = WKWebView(frame: .zero, configuration: cfg)
+                  wv.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+                  wv.isOpaque = false
+                  wv.backgroundColor = .black
+                  wv.load(URLRequest(url: url))
+                  return wv
+              }
+              func updateUIView(_ uiView: WKWebView, context: Context) {}
+          }
+
+          struct InAppGamePlayView: View {
+              let game: SyncedGame
+              var onExit: () -> Void
+
+              var body: some View {
+                  ZStack(alignment: .topTrailing) {
+                      Color.black.ignoresSafeArea()
+                      if let url = URL(string: game.gameUrl), !game.gameUrl.isEmpty {
+                          WebViewRepresentable(url: url).ignoresSafeArea()
+                      } else {
+                          VStack(spacing: 12) {
+                              Image(systemName: "safari.fill").font(.system(size: 44)).foregroundColor(C17Theme.cyan)
+                              Text("Game chưa gắn link web trực tiếp").font(.headline).foregroundColor(.white)
+                              Text("Robot AI vẫn đang nổi trên màn hình.").font(.caption).foregroundColor(.white.opacity(0.7))
+                          }
+                      }
+
+                      Button {
+                          SoundFXEngine.shared.play(.tap)
+                          onExit()
+                      } label: {
+                          HStack(spacing: 6) {
+                              Image(systemName: "chevron.left.circle.fill")
+                              Text("Thoát Game").font(.system(size: 12, weight: .bold))
+                          }
+                          .foregroundColor(.white)
+                          .padding(.horizontal, 12)
+                          .padding(.vertical, 7)
+                          .background(.ultraThinMaterial)
+                          .clipShape(Capsule())
+                          .overlay(Capsule().stroke(C17Theme.cyan.opacity(0.8), lineWidth: 1))
+                      }
+                      .padding(.top, 10)
+                      .padding(.trailing, 14)
+                  }
+              }
+          }
+
+          // MARK: - 11. APP STATE & DUAL-LAYER KEY EXPIRATION WATCHDOG
+          @MainActor
+          final class AppState: ObservableObject {
+              @Published var isAuthenticated: Bool = false
+              @Published var isLoading: Bool = false
+              @Published var keyInfo: KeyStatusInfo?
+              @Published var games: [SyncedGame] = []
+              @Published var globalMaintenance: Bool = false
+              @Published var globalMaintenanceMsg: String = ""
+              @Published var latestVersion: String = "5.1.0"
+              @Published var remainingSeconds: Double = 0
+
+              @Published var selectedGameSheet: SyncedGame?
+              @Published var baccaratPickerGame: SyncedGame?
+              @Published var playingWebViewGame: SyncedGame?
+              @Published var activeToolsGame: SyncedGame?
+              @Published var activeBcrTableId: String?
+              @Published var activeBcrTableName: String = ""
+              @Published var bcrTables: [BaccaratTableItem] = []
+              @Published var bcrTablesLoading: Bool = false
+              @Published var bcrErrorMsg: String = ""
+
+              private var serverClockOffset: TimeInterval = 0
+              private var watchdogTimer: Timer?
+              private var autoSyncTask: Task<Void, Never>?
+              private var predictPollTask: Task<Void, Never>?
+              private var warned15Min = false
+              private var warned5Min = false
+              private var lastNotifiedPhien = ""
+
+              init() {
+                  LocalNotificationManager.shared.refreshStatus()
+                  startExpirationWatchdog()
+                  if let savedKey = SecureKeychain.read("c17_saved_key"), !savedKey.isEmpty {
+                      Task { await activateKey(savedKey, silentAuto: true) }
+                  }
+              }
+
+              private func startExpirationWatchdog() {
+                  watchdogTimer?.invalidate()
+                  watchdogTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                      Task { @MainActor in self?.evaluateExpirationTick() }
+                  }
+              }
+
+              func evaluateExpirationTick() {
+                  guard isAuthenticated, let info = keyInfo else { return }
+                  if info.isLifetime {
+                      remainingSeconds = 999_999_999
+                      return
+                  }
+                  let syncedNow = Date().timeIntervalSince1970 + serverClockOffset
+                  let left = info.expiresAtTs - syncedNow
+                  remainingSeconds = max(0, left)
+
+                  if left <= 900 && left > 300 && !warned15Min {
+                      warned15Min = true
+                      NoticeManager.shared.show("Key sắp hết hạn", "Còn dưới 15 phút sử dụng. Gia hạn ngay để không bị gián đoạn.", style: .warning, duration: 4.5)
+                  }
+                  if left <= 300 && left > 0 && !warned5Min {
+                      warned5Min = true
+                      NoticeManager.shared.show("Cảnh báo hết hạn", "Chỉ còn dưới 5 phút! Hệ thống sẽ tự động ngắt toàn bộ Tools khi hết giờ.", style: .warning, duration: 5.0)
+                  }
+                  if left <= 0 {
+                      forceExpireAndShutdown(reason: "Key đã hết hạn! Hệ thống đã tự động ngắt kết nối và đóng toàn bộ Robot & Game.")
+                  }
+              }
+
+              func forceExpireAndShutdown(reason: String) {
+                  stopToolsCompletely(silent: true)
+                  playingWebViewGame = nil
+                  selectedGameSheet = nil
+                  baccaratPickerGame = nil
+                  autoSyncTask?.cancel()
+                  autoSyncTask = nil
+                  isAuthenticated = false
+                  keyInfo = nil
+                  bcrTables = []
+                  remainingSeconds = 0
+                  warned15Min = false
+                  warned5Min = false
+                  SecureKeychain.delete("c17_saved_key")
+                  Task { await SecureTransport.shared.vault.clear() }
+
+                  NoticeManager.shared.show("Đã ngắt kết nối Key", reason, style: .error, duration: 5.5)
+                  LocalNotificationManager.shared.pushSystemNotification(
+                      id: "c17_key_expired_\(Int(Date().timeIntervalSince1970))",
+                      title: "⛔ C17Tools - Key Đã Hết Hạn",
+                      body: "Phiên sử dụng đã kết thúc và toàn bộ Tools đã tự động đóng an toàn."
+                  )
+              }
+
+              func activateKey(_ rawKey: String, silentAuto: Bool = false) async {
+                  let key = rawKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                  guard !key.isEmpty else {
+                      NoticeManager.shared.show("Thiếu mã Key", "Vui lòng nhập mã Key C17Tools của bạn.", style: .warning)
+                      return
+                  }
+                  isLoading = true
+                  defer { isLoading = false }
+
+                  do {
+                      let resp = try await SecureTransport.shared.postEncrypted(
+                          action: "activate",
+                          payload: ["key_code": key],
+                          useSessionKeys: false
+                      )
+                      guard (resp["ok"] as? Bool) == true else {
+                          let msg = (resp["message"] as? String) ?? "Key không hợp lệ hoặc đã hết hạn."
+                          if silentAuto { SecureKeychain.delete("c17_saved_key") }
+                          NoticeManager.shared.show("Kích hoạt thất bại", msg, style: .error, duration: 4.0)
+                          return
+                      }
+
+                      guard let sid = resp["session_id"] as? String,
+                            let token = resp["rolling_token"] as? String,
+                            let aesHex = resp["session_aes"] as? String,
+                            let hmacHex = resp["session_hmac"] as? String else {
+                          NoticeManager.shared.show("Lỗi bảo mật", "Không thể khởi tạo phiên mã hóa.", style: .error)
+                          return
+                      }
+                      await SecureTransport.shared.vault.update(sid: sid, token: token, aesHex: aesHex, hmacHex: hmacHex)
+                      SecureKeychain.save("c17_saved_key", value: key)
+
+                      applySyncPayload(resp, isInitialLogin: true)
+                      isAuthenticated = true
+                      startAutoSyncLoop()
+
+                      if !silentAuto {
+                          NoticeManager.shared.show("Kích hoạt thành công!", "Chào mừng đến C17Tools - Công Nghệ (\(games.count) game đã đồng bộ).", style: .success, duration: 3.8)
+                      } else {
+                          NoticeManager.shared.show("Tự động đăng nhập", "Đã kết nối lại phiên Key an toàn.", style: .success, duration: 2.8)
+                      }
+
+                      if LocalNotificationManager.shared.authStatus == .notDetermined {
+                          LocalNotificationManager.shared.requestPermission(showNotice: false)
+                      }
+                  } catch {
+                      NoticeManager.shared.show("Lỗi kết nối", error.localizedDescription, style: .error, duration: 4.0)
+                  }
+              }
+
+              func syncFromWebsite(manual: Bool = false) async {
+                  guard isAuthenticated else { return }
+                  do {
+                      let resp = try await SecureTransport.shared.postEncrypted(action: "sync", payload: [:])
+                      guard (resp["ok"] as? Bool) == true else {
+                          let expired = (resp["expired"] as? Bool) ?? false
+                          let forceKill = (resp["force_kill"] as? Bool) ?? false
+                          let msg = (resp["message"] as? String) ?? "Phiên đăng nhập không còn hợp lệ."
+                          if expired || forceKill { forceExpireAndShutdown(reason: msg) }
+                          else if manual { NoticeManager.shared.show("Đồng bộ lỗi", msg, style: .error) }
+                          return
+                      }
+                      applySyncPayload(resp, isInitialLogin: false)
+                      if manual {
+                          NoticeManager.shared.show("Đồng bộ hoàn tất", "Đã cập nhật \(games.count) game mới nhất từ hệ thống.", style: .success)
+                      }
+                  } catch {
+                      if manual { NoticeManager.shared.show("Mất kết nối", error.localizedDescription, style: .error) }
+                  }
+              }
+
+              func fetchBaccaratTables(silent: Bool = false) async {
+                  guard isAuthenticated else { return }
+                  if !silent { bcrTablesLoading = true }
+                  defer { if !silent { bcrTablesLoading = false } }
+
+                  do {
+                      let resp = try await SecureTransport.shared.postEncrypted(action: "bcr_tables", payload: [:])
+                      if (resp["expired"] as? Bool) == true || (resp["force_kill"] as? Bool) == true {
+                          forceExpireAndShutdown(reason: (resp["message"] as? String) ?? "Key đã hết hạn!")
+                          return
+                      }
+                      guard (resp["ok"] as? Bool) == true else {
+                          bcrErrorMsg = (resp["message"] as? String) ?? "Sảnh Baccarat đang bảo trì hoặc mất kết nối."
+                          if !silent { NoticeManager.shared.show("Sảnh Baccarat", bcrErrorMsg, style: .warning) }
+                          return
+                      }
+                      bcrErrorMsg = ""
+                      if let arr = resp["tables"] as? [[String: Any]],
+                         let data = try? JSONSerialization.data(withJSONObject: arr),
+                         let decoded = try? JSONDecoder().decode([BaccaratTableItem].self, from: data) {
+                          self.bcrTables = decoded
+                      }
+                  } catch {
+                      bcrErrorMsg = error.localizedDescription
+                  }
+              }
+
+              private func applySyncPayload(_ resp: [String: Any], isInitialLogin: Bool) {
+                  if let keyDict = resp["key_info"] as? [String: Any],
+                     let data = try? JSONSerialization.data(withJSONObject: keyDict),
+                     let decodedKey = try? JSONDecoder().decode(KeyStatusInfo.self, from: data) {
+                      self.keyInfo = decodedKey
+                      self.serverClockOffset = decodedKey.serverNowTs - Date().timeIntervalSince1970
+                      evaluateExpirationTick()
+                  }
+
+                  if let maint = resp["global_maintenance"] as? Bool {
+                      self.globalMaintenance = maint
+                      self.globalMaintenanceMsg = (resp["global_maintenance_message"] as? String) ?? ""
+                  }
+
+                  if let ver = resp["latest_version"] as? String, !ver.isEmpty {
+                      if ver != "5.1.0" && ver != self.latestVersion {
+                          NoticeManager.shared.show("Có bản cập nhật mới v\(ver)", "Vui lòng tải bản IPA mới nhất để nhận tính năng mới.", style: .info, duration: 5.0)
+                          LocalNotificationManager.shared.pushSystemNotification(
+                              id: "c17_update_\(ver)",
+                              title: "🚀 C17Tools có bản cập nhật v\(ver)",
+                              body: "Đã có phiên bản mới nhất trên hệ thống C17Tools!"
+                          )
+                      }
+                      self.latestVersion = ver
+                  }
+
+                  if let rawGames = resp["games"] as? [[String: Any]],
+                     let data = try? JSONSerialization.data(withJSONObject: rawGames),
+                     let decodedGames = try? JSONDecoder().decode([SyncedGame].self, from: data) {
+                      detectGameChangesAndNotify(oldGames: self.games, newGames: decodedGames, isInitialLogin: isInitialLogin)
+                      self.games = decodedGames
+
+                      if let active = activeToolsGame,
+                         let updated = decodedGames.first(where: { $0.gameKey == active.gameKey }),
+                         updated.isMaintenance {
+                          stopToolsCompletely(silent: true)
+                          NoticeManager.shared.show("Game đang bảo trì", "\(updated.gameName) vừa chuyển sang bảo trì. Đã tạm tắt Robot.", style: .warning, duration: 4.5)
+                      }
+                  }
+              }
+
+              private func detectGameChangesAndNotify(oldGames: [SyncedGame], newGames: [SyncedGame], isInitialLogin: Bool) {
+                  let defaultsKey = "c17_known_game_keys_v5"
+                  let storedKeys = Set(UserDefaults.standard.stringArray(forKey: defaultsKey) ?? [])
+                  let incomingKeys = Set(newGames.map { $0.gameKey })
+
+                  if !storedKeys.isEmpty {
+                      let brandNew = newGames.filter { !storedKeys.contains($0.gameKey) }
+                      for g in brandNew {
+                          let catName = categoryDisplayName(g.category)
+                          NoticeManager.shared.show("Game mới ra mắt!", "\(g.gameName) (\(catName)) vừa được thêm lên C17Tools.", style: .newGame, duration: 5.0)
+                          LocalNotificationManager.shared.pushSystemNotification(
+                              id: "c17_new_game_\(g.gameKey)",
+                              title: "🎮 C17Tools - Game Mới: \(g.gameName)",
+                              body: "Thể loại \(catName) vừa cập nhật! Vào app bật Robot AI ngay."
+                          )
+                      }
+                  }
+
+                  if !isInitialLogin && !oldGames.isEmpty {
+                      for g in newGames {
+                          if let prev = oldGames.first(where: { $0.gameKey == g.gameKey }),
+                             prev.isMaintenance && !g.isMaintenance {
+                              NoticeManager.shared.show("Bảo trì hoàn tất", "\(g.gameName) đã hoạt động trở lại!", style: .success)
+                              LocalNotificationManager.shared.pushSystemNotification(
+                                  id: "c17_maint_done_\(g.gameKey)",
+                                  title: "✅ \(g.gameName) đã bảo trì xong!",
+                                  body: "Bạn có thể bật Robot AI dự đoán ngay bây giờ."
+                              )
+                          }
+                      }
+                  }
+
+                  if !incomingKeys.isEmpty {
+                      UserDefaults.standard.set(Array(incomingKeys), forKey: defaultsKey)
+                  }
+              }
+
+              private func startAutoSyncLoop() {
+                  autoSyncTask?.cancel()
+                  autoSyncTask = Task {
+                      while !Task.isCancelled {
+                          try? await Task.sleep(nanoseconds: 45_000_000_000)
+                          guard !Task.isCancelled, isAuthenticated else { break }
+                          await syncFromWebsite(manual: false)
+                      }
+                  }
+              }
+
+              func startTools(for game: SyncedGame, subMode: String, bcrTable: BaccaratTableItem? = nil) {
+                  guard isAuthenticated else { return }
+                  if game.isMaintenance {
+                      NoticeManager.shared.show("Game đang bảo trì", game.maintenanceMessage.isEmpty ? "Vui lòng quay lại sau." : game.maintenanceMessage, style: .warning)
+                      return
+                  }
+                  evaluateExpirationTick()
+                  guard isAuthenticated else { return }
+
+                  activeToolsGame = game
+                  activeBcrTableId = bcrTable?.tableId
+                  activeBcrTableName = bcrTable?.tableName ?? ""
+                  lastNotifiedPhien = ""
+
+                  let isBcr = game.isBaccarat && bcrTable != nil
+                  FloatingModMenuController.shared.show(for: game, isBaccarat: isBcr, tableName: bcrTable?.tableName ?? "") { [weak self] in
+                      self?.stopToolsCompletely()
+                  }
+
+                  if let tbl = bcrTable {
+                      FloatingModMenuController.shared.isConnected = tbl.isLive
+                      FloatingModMenuController.shared.prediction = PredictionData(
+                          phien: tbl.nextPhien > 0 ? "\(tbl.nextPhien)" : "---",
+                          duDoan: tbl.duDoan,
+                          tiLe: tbl.tyLeTinCay > 0 ? "\(tbl.tyLeTinCay)%" : "--%",
+                          tableName: tbl.tableName,
+                          maDuDoan: tbl.maDuDoan,
+                          beadHistory: tbl.lichSuGanNhat,
+                          isBaccarat: true
+                      )
+                      NoticeManager.shared.show("Đã bật Robot Baccarat", "Đang chạy nổi trực tiếp cho \(tbl.tableName)!", style: .success)
+                  } else {
+                      NoticeManager.shared.show("Đã bật Robot AI", "Đang chạy nổi trực tiếp cho \(game.gameName).", style: .success)
+                  }
+
+                  startPredictLoop(game: game, subMode: subMode, tableId: bcrTable?.tableId)
+              }
+
+              func stopToolsCompletely(silent: Bool = false) {
+                  predictPollTask?.cancel()
+                  predictPollTask = nil
+                  activeToolsGame = nil
+                  activeBcrTableId = nil
+                  activeBcrTableName = ""
+                  FloatingModMenuController.shared.hideCompletely()
+                  if !silent {
+                      NoticeManager.shared.show("Đã tắt Robot AI", "Toàn bộ khung HUD nổi đã được đóng.", style: .info)
+                  }
+              }
+
+              private func startPredictLoop(game: SyncedGame, subMode: String, tableId: String?) {
+                  predictPollTask?.cancel()
+                  predictPollTask = Task {
+                      while !Task.isCancelled {
+                          evaluateExpirationTick()
+                          guard isAuthenticated, activeToolsGame?.gameKey == game.gameKey else { break }
+                          do {
+                              var payload: [String: Any] = ["game_key": game.gameKey, "mode": subMode]
+                              if let tid = tableId, !tid.isEmpty {
+                                  payload["table_id"] = tid
+                              }
+                              let resp = try await SecureTransport.shared.postEncrypted(action: "predict", payload: payload)
+                              if (resp["ok"] as? Bool) != true {
+                                  if (resp["expired"] as? Bool) == true || (resp["force_kill"] as? Bool) == true {
+                                      forceExpireAndShutdown(reason: (resp["message"] as? String) ?? "Key đã hết hạn!")
+                                      break
+                                  }
+                                  FloatingModMenuController.shared.isConnected = false
+                              } else {
+                                  let phien = "\(resp["phien"] ?? "---")"
+                                  let duDoan = "\(resp["du_doan"] ?? "ĐANG PHÂN TÍCH")"
+                                  let tiLe = "\(resp["ti_le"] ?? "--%")"
+                                  let tblName = (resp["table_name"] as? String) ?? activeBcrTableName
+                                  let ma = (resp["ma_du_doan"] as? String) ?? ""
+                                  let hist = (resp["lich_su_gan_nhat"] as? String) ?? ""
+                                  let isBcr = game.isBaccarat && tableId != nil
+
+                                  FloatingModMenuController.shared.isConnected = true
+                                  FloatingModMenuController.shared.prediction = PredictionData(
+                                      phien: phien,
+                                      duDoan: duDoan,
+                                      tiLe: tiLe,
+                                      tableName: tblName,
+                                      maDuDoan: ma,
+                                      beadHistory: hist,
+                                      isBaccarat: isBcr,
+                                      updatedAt: Date()
+                                  )
+                                  if !phien.isEmpty && phien != "---" && phien != lastNotifiedPhien {
+                                      lastNotifiedPhien = phien
+                                      SoundFXEngine.shared.play(.tap, haptic: false)
+                                  }
+                              }
+                          } catch {
+                              FloatingModMenuController.shared.isConnected = false
+                          }
+                          try? await Task.sleep(nanoseconds: 2_400_000_000)
+                      }
+                  }
+              }
+
+              func logout() {
+                  stopToolsCompletely(silent: true)
+                  playingWebViewGame = nil
+                  selectedGameSheet = nil
+                  baccaratPickerGame = nil
+                  autoSyncTask?.cancel()
+                  isAuthenticated = false
+                  keyInfo = nil
+                  SecureKeychain.delete("c17_saved_key")
+                  Task { await SecureTransport.shared.vault.clear() }
+                  NoticeManager.shared.show("Đã đăng xuất", "Phiên Key đã được gỡ an toàn khỏi thiết bị.", style: .info)
+              }
+
+              func categoryDisplayName(_ cat: String) -> String {
+                  switch cat.lowercased() {
+                  case "all": return "Tất Cả"
+                  case "taixiu": return "Tài Xỉu"
+                  case "baccarat": return "Baccarat"
+                  case "xocdia": return "Xóc Đĩa"
+                  case "sicbo": return "Sicbo"
+                  case "quayhu": return "Quay Hũ"
+                  case "dabong": return "Đá Bóng"
+                  case "maybay": return "Máy Bay"
+                  default: return cat.capitalized
+                  }
+              }
+
+              func formatRemainingTime() -> String {
+                  guard let info = keyInfo else { return "--" }
+                  if info.isLifetime { return "VĨNH VIỄN" }
+                  let sec = Int(max(0, remainingSeconds))
+                  let d = sec / 86400
+                  let h = (sec % 86400) / 3600
+                  let m = (sec % 3600) / 60
+                  let s = sec % 60
+                  if d > 0 { return String(format: "%d ngày %02d:%02d:%02d", d, h, m, s) }
+                  return String(format: "%02d:%02d:%02d", h, m, s)
+              }
+          }
+
+          // MARK: - 12. ASYNC GAME LOGO VIEW
+          struct GameLogoView: View {
+              let urlString: String
+              let fallbackHex: String
+              var size: CGFloat = 56
+
+              var body: some View {
+                  Group {
+                      if let url = URL(string: urlString), !urlString.isEmpty {
+                          AsyncImage(url: url) { phase in
+                              switch phase {
+                              case .success(let image): image.resizable().scaledToFill()
+                              default: placeholder
+                              }
+                          }
+                      } else {
+                          placeholder
+                      }
+                  }
+                  .frame(width: size, height: size)
+                  .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                  .overlay(
+                      RoundedRectangle(cornerRadius: 14, style: .continuous)
+                          .stroke(LinearGradient(colors: [C17Theme.cyan, C17Theme.violet], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.4)
+                  )
+                  .shadow(color: C17Theme.cyan.opacity(0.35), radius: 6)
+              }
+
+              private var placeholder: some View {
+                  ZStack {
+                      LinearGradient(colors: [C17Theme.violet.opacity(0.6), C17Theme.cyan.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                      Image(systemName: "gamecontroller.fill").font(.system(size: size * 0.42, weight: .bold)).foregroundColor(.white)
+                  }
+              }
+          }
+
+          // MARK: - 13. 3D KEY LOGIN VIEW
+          struct KeyLoginView: View {
+              @EnvironmentObject var app: AppState
+              @State private var inputKey: String = ""
+              @State private var tiltAnim: Bool = false
+
+              var body: some View {
+                  ScrollView(showsIndicators: false) {
+                      VStack(spacing: 24) {
+                          Spacer(minLength: 26)
+
+                          ZStack {
+                              Circle()
+                                  .stroke(AngularGradient(colors: [C17Theme.cyan, C17Theme.violet, C17Theme.magenta, C17Theme.cyan], center: .center), lineWidth: 3.5)
+                                  .frame(width: 112, height: 112)
+                                  .rotationEffect(.degrees(tiltAnim ? 360 : 0))
+                                  .shadow(color: C17Theme.cyan.opacity(0.7), radius: 14)
+
+                              Circle()
+                                  .fill(.ultraThinMaterial)
+                                  .frame(width: 96, height: 96)
+                                  .overlay(
+                                      Image(systemName: "cpu.fill")
+                                          .font(.system(size: 42, weight: .bold))
+                                          .foregroundStyle(LinearGradient(colors: [.white, C17Theme.cyan, C17Theme.magenta], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                  )
+                          }
+                          .rotation3DEffect(.degrees(tiltAnim ? 8 : -8), axis: (x: 0.3, y: 1, z: 0))
+
+                          C17Brand3DTitle(fontSize: 27, showSubtitle: true)
+
+                          VStack(alignment: .leading, spacing: 16) {
+                              HStack {
+                                  Image(systemName: "key.radiowaves.forward.fill").foregroundColor(C17Theme.cyan)
+                                  Text("KÍCH HOẠT BẢN QUYỀN KEY").font(.system(size: 13, weight: .black, design: .rounded)).foregroundColor(.white)
+                                  Spacer()
+                                  Text("AES-256")
+                                      .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                      .padding(.horizontal, 8).padding(.vertical, 3)
+                                      .background(C17Theme.emerald.opacity(0.2)).foregroundColor(C17Theme.emerald).clipShape(Capsule())
+                              }
+
+                              HStack(spacing: 10) {
+                                  Image(systemName: "lock.shield.fill").foregroundColor(C17Theme.violet)
+                                  TextField("Nhập mã Key C17Tools...", text: $inputKey)
+                                      .font(.system(size: 15, weight: .bold, design: .monospaced))
+                                      .foregroundColor(.white)
+                                      .autocapitalization(.none).disableAutocorrection(true)
+
+                                  Button {
+                                      SoundFXEngine.shared.play(.tap)
+                                      if let clip = UIPasteboard.general.string {
+                                          inputKey = clip.trimmingCharacters(in: .whitespacesAndNewlines)
+                                          NoticeManager.shared.show("Đã dán Key", "Sẵn sàng kích hoạt ngay.", style: .info, duration: 2.0)
+                                      }
+                                  } label: {
+                                      Text("DÁN").font(.system(size: 11, weight: .black)).foregroundColor(.black)
+                                          .padding(.horizontal, 10).padding(.vertical, 6).background(C17Theme.cyan).cornerRadius(8)
+                                  }
+                              }
+                              .padding(14).background(Color.black.opacity(0.42)).cornerRadius(14)
+                              .overlay(RoundedRectangle(cornerRadius: 14).stroke(C17Theme.cyan.opacity(0.5), lineWidth: 1.2))
+
+                              Button {
+                                  SoundFXEngine.shared.play(.tap)
+                                  Task { await app.activateKey(inputKey) }
+                              } label: {
+                                  HStack(spacing: 10) {
+                                      if app.isLoading { ProgressView().tint(.black) }
+                                      else { Image(systemName: "bolt.shield.fill") }
+                                      Text(app.isLoading ? "ĐANG XÁC THỰC BẢO MẬT..." : "KÍCH HOẠT & ĐỒNG BỘ GAME")
+                                          .font(.system(size: 14, weight: .black, design: .rounded))
+                                  }
+                                  .foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 15)
+                                  .background(LinearGradient(colors: [C17Theme.cyan, C17Theme.emerald], startPoint: .leading, endPoint: .trailing))
+                                  .cornerRadius(15).shadow(color: C17Theme.cyan.opacity(0.6), radius: 12, y: 4)
+                              }
+                              .disabled(app.isLoading)
+
+                              HStack {
+                                  Image(systemName: "iphone.gen3").foregroundColor(.white.opacity(0.6))
+                                  Text("ID Thiết Bị: \(SecurityGuard.deviceHash().prefix(16).uppercased())...")
+                                      .font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundColor(.white.opacity(0.7))
+                                  Spacer()
+                                  Button {
+                                      SoundFXEngine.shared.play(.tap)
+                                      UIPasteboard.general.string = SecurityGuard.deviceHash()
+                                      NoticeManager.shared.show("Đã sao chép", "Đã copy mã thiết bị vào bộ nhớ tạm.", style: .success)
+                                  } label: {
+                                      Image(systemName: "doc.on.doc.fill").font(.system(size: 12)).foregroundColor(C17Theme.cyan)
+                                  }
+                              }
+                          }
+                          .padding(20)
+                          .neonGlassCard(cornerRadius: 24)
+
+                          HStack(spacing: 10) {
+                              badgePill(icon: "checkmark.shield.fill", text: "Anti-Crack", color: C17Theme.emerald)
+                              badgePill(icon: "bell.badge.fill", text: "Auto Notice", color: C17Theme.magenta)
+                              badgePill(icon: "waveform.path.ecg", text: "Auto Sync", color: C17Theme.cyan)
+                          }
+                          Spacer(minLength: 30)
+                      }
+                      .padding(.horizontal, 20)
+                  }
+                  .onAppear {
+                      withAnimation(.linear(duration: 10).repeatForever(autoreverses: false)) { tiltAnim = true }
+                  }
+              }
+
+              private func badgePill(icon: String, text: String, color: Color) -> some View {
+                  HStack(spacing: 5) {
+                      Image(systemName: icon).foregroundColor(color)
+                      Text(text).foregroundColor(.white.opacity(0.9))
+                  }
+                  .font(.system(size: 11, weight: .bold))
+                  .padding(.horizontal, 12).padding(.vertical, 8)
+                  .background(.ultraThinMaterial).clipShape(Capsule())
+                  .overlay(Capsule().stroke(color.opacity(0.5), lineWidth: 1))
+              }
+          }
+
+          // MARK: - 14. MAIN GAMES DASHBOARD
+          struct HomeGamesView: View {
+              @EnvironmentObject var app: AppState
+              @State private var searchText: String = ""
+              @State private var selectedCategory: String = "all"
+
+              private var categories: [String] {
+                  let base = ["all", "taixiu", "baccarat", "xocdia", "sicbo", "quayhu", "dabong", "maybay"]
+                  let dynamic = app.games.map { $0.category.lowercased() }.filter { !base.contains($0) && !$0.isEmpty }
+                  return base + Array(Set(dynamic)).sorted()
+              }
+
+              private var filteredGames: [SyncedGame] {
+                  app.games.filter { g in
+                      let matchCat = selectedCategory == "all" || g.category.lowercased() == selectedCategory
+                      let matchSearch = searchText.isEmpty ||
+                          g.gameName.localizedCaseInsensitiveContains(searchText) ||
+                          g.gameKey.localizedCaseInsensitiveContains(searchText)
+                      return matchCat && matchSearch
+                  }
+              }
+
+              var body: some View {
+                  VStack(spacing: 12) {
+                      HStack {
+                          VStack(alignment: .leading, spacing: 2) {
+                              C17Brand3DTitle(fontSize: 20, showSubtitle: false)
+                              HStack(spacing: 6) {
+                                  Circle().fill(C17Theme.emerald).frame(width: 7, height: 7)
+                                  Text("Còn lại: \(app.formatRemainingTime())")
+                                      .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                      .foregroundColor(C17Theme.emerald)
+                              }
+                          }
+                          Spacer()
+                          Button {
+                              SoundFXEngine.shared.play(.tap)
+                              Task { await app.syncFromWebsite(manual: true) }
+                          } label: {
+                              Image(systemName: "arrow.triangle.2.circlepath")
+                                  .font(.system(size: 16, weight: .bold)).foregroundColor(C17Theme.cyan)
+                                  .padding(10).background(.ultraThinMaterial).clipShape(Circle())
+                                  .overlay(Circle().stroke(C17Theme.cyan.opacity(0.6), lineWidth: 1.2))
+                          }
+                      }
+                      .padding(.horizontal, 16).padding(.top, 8)
+
+                      if let active = app.activeToolsGame {
+                          HStack(spacing: 12) {
+                              Image(systemName: "cpu.fill").font(.system(size: 18)).foregroundColor(C17Theme.emerald)
+                              VStack(alignment: .leading, spacing: 2) {
+                                  Text(app.activeBcrTableName.isEmpty
+                                       ? "ROBOT AI ĐANG CHẠY: \(active.gameName)"
+                                       : "ROBOT BCR: \(app.activeBcrTableName)")
+                                      .font(.system(size: 12, weight: .black)).foregroundColor(.white)
+                                  Text("Kéo Robot hoặc khung HUD kính tự do trên màn hình")
+                                      .font(.system(size: 10.5)).foregroundColor(.white.opacity(0.75))
+                              }
+                              Spacer()
+                              Button {
+                                  SoundFXEngine.shared.play(.toggleOff)
+                                  app.stopToolsCompletely()
+                              } label: {
+                                  Text("TẮT").font(.system(size: 11, weight: .black)).foregroundColor(.white)
+                                      .padding(.horizontal, 12).padding(.vertical, 6).background(C17Theme.crimson).clipShape(Capsule())
+                              }
+                          }
+                          .padding(12)
+                          .neonGlassCard(cornerRadius: 16, ledColors: [C17Theme.emerald, C17Theme.cyan, C17Theme.emerald], lineWidth: 1.5)
+                          .padding(.horizontal, 16)
+                      }
+
+                      HStack(spacing: 8) {
+                          Image(systemName: "magnifyingglass").foregroundColor(C17Theme.cyan)
+                          TextField("Tìm kiếm cổng game...", text: $searchText)
+                              .font(.system(size: 14, weight: .medium)).foregroundColor(.white)
+                          if !searchText.isEmpty {
+                              Button { SoundFXEngine.shared.play(.tap); searchText = "" } label: {
+                                  Image(systemName: "xmark.circle.fill").foregroundColor(.white.opacity(0.5))
+                              }
+                          }
+                      }
+                      .padding(.horizontal, 14).padding(.vertical, 10)
+                      .background(.ultraThinMaterial).cornerRadius(14)
+                      .overlay(RoundedRectangle(cornerRadius: 14).stroke(C17Theme.cyan.opacity(0.35), lineWidth: 1))
+                      .padding(.horizontal, 16)
+
+                      ScrollView(.horizontal, showsIndicators: false) {
+                          HStack(spacing: 8) {
+                              ForEach(categories, id: \.self) { cat in
+                                  let isSel = selectedCategory == cat
+                                  Button {
+                                      SoundFXEngine.shared.play(.tap)
+                                      withAnimation(.spring(response: 0.28)) { selectedCategory = cat }
+                                  } label: {
+                                      Text(app.categoryDisplayName(cat))
+                                          .font(.system(size: 12, weight: .bold))
+                                          .foregroundColor(isSel ? .black : .white.opacity(0.85))
+                                          .padding(.horizontal, 14).padding(.vertical, 8)
+                                          .background(
+                                              Group {
+                                                  if isSel {
+                                                      LinearGradient(colors: [C17Theme.cyan, C17Theme.emerald], startPoint: .leading, endPoint: .trailing)
+                                                  } else {
+                                                      Color.white.opacity(0.08)
+                                                  }
+                                              }
+                                          )
+                                          .clipShape(Capsule())
+                                          .overlay(Capsule().stroke(isSel ? Color.clear : Color.white.opacity(0.18), lineWidth: 1))
+                                  }
+                              }
+                          }
+                          .padding(.horizontal, 16)
+                      }
+
+                      ScrollView(showsIndicators: false) {
+                          if app.globalMaintenance {
+                              VStack(spacing: 10) {
+                                  Image(systemName: "wrench.and.screwdriver.fill").font(.system(size: 38)).foregroundColor(C17Theme.gold)
+                                  Text("HỆ THỐNG ĐANG BẢO TRÌ").font(.headline).foregroundColor(.white)
+                                  Text(app.globalMaintenanceMsg.isEmpty ? "Vui lòng quay lại sau ít phút." : app.globalMaintenanceMsg)
+                                      .font(.caption).foregroundColor(.white.opacity(0.75)).multilineTextAlignment(.center)
+                              }
+                              .padding(24)
+                              .neonGlassCard(cornerRadius: 20, ledColors: [C17Theme.gold, C17Theme.crimson, C17Theme.gold])
+                              .padding(.horizontal, 16)
+                          } else if filteredGames.isEmpty {
+                              VStack(spacing: 10) {
+                                  Image(systemName: "tray.fill").font(.system(size: 34)).foregroundColor(C17Theme.cyan.opacity(0.7))
+                                  Text("Không tìm thấy game phù hợp").font(.subheadline).foregroundColor(.white.opacity(0.8))
+                              }
+                              .padding(.top, 50)
+                          } else {
+                              LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                                  ForEach(filteredGames) { game in
+                                      Game3DCard(game: game, isRunning: app.activeToolsGame?.gameKey == game.gameKey) {
+                                          SoundFXEngine.shared.play(.tap)
+                                          if game.isBaccarat {
+                                              app.baccaratPickerGame = game
+                                          } else {
+                                              app.selectedGameSheet = game
+                                          }
+                                      }
+                                  }
+                              }
+                              .padding(.horizontal, 16).padding(.bottom, 100)
+                          }
+                      }
+                  }
+              }
+          }
+
+          struct Game3DCard: View {
+              let game: SyncedGame
+              let isRunning: Bool
+              var onTap: () -> Void
+
+              var body: some View {
+                  Button(action: onTap) {
+                      VStack(spacing: 10) {
+                          ZStack(alignment: .topTrailing) {
+                              GameLogoView(urlString: game.logoUrl, fallbackHex: game.color, size: 64).padding(.top, 4)
+                              if game.isMaintenance {
+                                  Text("BẢO TRÌ").font(.system(size: 8.5, weight: .black)).foregroundColor(.black)
+                                      .padding(.horizontal, 6).padding(.vertical, 2).background(C17Theme.gold).clipShape(Capsule()).offset(x: 10, y: -2)
+                              } else if game.isHot {
+                                  Text("HOT").font(.system(size: 8.5, weight: .black)).foregroundColor(.white)
+                                      .padding(.horizontal, 7).padding(.vertical, 2)
+                                      .background(LinearGradient(colors: [C17Theme.magenta, C17Theme.crimson], startPoint: .leading, endPoint: .trailing))
+                                      .clipShape(Capsule()).offset(x: 10, y: -2)
+                              }
+                          }
+
+                          Text(game.gameName)
+                              .font(.system(size: 13.5, weight: .heavy, design: .rounded)).foregroundColor(.white).lineLimit(1)
+
+                          HStack(spacing: 6) {
+                              Circle()
+                                  .fill(game.isMaintenance ? C17Theme.gold : (isRunning ? C17Theme.emerald : C17Theme.cyan))
+                                  .frame(width: 6, height: 6)
+                              Text(game.isMaintenance ? "Tạm dừng" : (isRunning ? "Đang bật" : (game.isBaccarat ? "Chọn bàn →" : "\(game.pingMs)ms")))
+                                  .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                                  .foregroundColor(game.isMaintenance ? C17Theme.gold : (isRunning ? C17Theme.emerald : .white.opacity(0.78)))
+                          }
+                      }
+                      .frame(maxWidth: .infinity).padding(.vertical, 14).padding(.horizontal, 10)
+                      .neonGlassCard(
+                          cornerRadius: 20,
+                          ledColors: isRunning
+                              ? [C17Theme.emerald, C17Theme.cyan, C17Theme.emerald]
+                              : (game.isMaintenance ? [C17Theme.gold, C17Theme.crimson, C17Theme.gold] : [C17Theme.cyan, C17Theme.violet, C17Theme.magenta, C17Theme.cyan]),
+                          lineWidth: isRunning ? 2.2 : 1.3
+                      )
+                  }
+                  .buttonStyle(.plain)
+              }
+          }
+
+          // MARK: - 15. SEXY BACCARAT 3D TABLE PICKER & BOT LAUNCHER (NO PIP)
+          struct BaccaratTablesSheet: View {
+              @EnvironmentObject var app: AppState
+              let game: SyncedGame
+              @State private var filter: String = "all"
+              @State private var search: String = ""
+              @State private var chosenTable: BaccaratTableItem?
+              @State private var pollTask: Task<Void, Never>?
+
+              private var filteredTables: [BaccaratTableItem] {
+                  app.bcrTables.filter { t in
+                      let matchF: Bool
+                      switch filter {
+                      case "hot": matchF = t.isLive && t.tyLeTinCay >= 80
+                      case "normal": matchF = !t.isVip
+                      case "vip": matchF = t.isVip
+                      case "B": matchF = t.isLive && t.maDuDoan == "B"
+                      case "P": matchF = t.isLive && t.maDuDoan == "P"
+                      case "T": matchF = t.isLive && t.maDuDoan == "T"
+                      default: matchF = true
+                      }
+                      let q = search.trimmingCharacters(in: .whitespacesAndNewlines)
+                      let matchQ = q.isEmpty || t.tableName.localizedCaseInsensitiveContains(q) || t.tableId.localizedCaseInsensitiveContains(q)
+                      return matchF && matchQ
+                  }
+              }
+
+              private var liveCount: Int { app.bcrTables.filter { $0.isLive }.count }
+              private var hotCount: Int { app.bcrTables.filter { $0.isLive && $0.tyLeTinCay >= 80 }.count }
+
+              var body: some View {
+                  ZStack {
+                      Cyber3DBackground()
+
+                      VStack(spacing: 12) {
+                          // Header
+                          HStack {
+                              VStack(alignment: .leading, spacing: 2) {
+                                  Text(game.gameName.uppercased())
+                                      .font(.system(size: 18, weight: .black, design: .rounded))
+                                      .foregroundStyle(LinearGradient(colors: [.white, C17Theme.cyan, C17Theme.magenta], startPoint: .leading, endPoint: .trailing))
+                                  Text("Chọn bàn bên dưới để bật Robot AI nổi trực tiếp")
+                                      .font(.system(size: 11, weight: .semibold)).foregroundColor(.white.opacity(0.75))
+                              }
+                              Spacer()
+                              Button {
+                                  SoundFXEngine.shared.play(.tap)
+                                  app.baccaratPickerGame = nil
+                              } label: {
+                                  Image(systemName: "xmark.circle.fill")
+                                      .font(.system(size: 24)).foregroundColor(.white.opacity(0.75))
+                              }
+                          }
+                          .padding(.horizontal, 16).padding(.top, 14)
+
+                          // KPI Strip
+                          HStack(spacing: 10) {
+                              kpiTile("BÀN LIVE", "\(liveCount)", color: C17Theme.emerald)
+                              kpiTile("CẦU SÁT ≥80%", "\(hotCount)", color: C17Theme.gold)
+                              kpiTile("TỔNG BÀN", "\(app.bcrTables.count)", color: C17Theme.cyan)
+                          }
+                          .padding(.horizontal, 16)
+
+                          // Search + Filter Chips
+                          HStack(spacing: 8) {
+                              Image(systemName: "magnifyingglass").foregroundColor(C17Theme.cyan)
+                              TextField("Tìm bàn (VD: 1, 12, C01)...", text: $search)
+                                  .font(.system(size: 13.5)).foregroundColor(.white)
+                              Button {
+                                  SoundFXEngine.shared.play(.tap)
+                                  Task { await app.fetchBaccaratTables(silent: false) }
+                              } label: {
+                                  Image(systemName: "arrow.clockwise").foregroundColor(C17Theme.cyan)
+                              }
+                          }
+                          .padding(.horizontal, 12).padding(.vertical, 9)
+                          .background(.ultraThinMaterial).cornerRadius(12)
+                          .overlay(RoundedRectangle(cornerRadius: 12).stroke(C17Theme.cyan.opacity(0.35), lineWidth: 1))
+                          .padding(.horizontal, 16)
+
+                          ScrollView(.horizontal, showsIndicators: false) {
+                              HStack(spacing: 7) {
+                                  filterBtn("Tất cả", id: "all")
+                                  filterBtn("🔥 Sát ≥80%", id: "hot")
+                                  filterBtn("Thường (1-15)", id: "normal")
+                                  filterBtn("VIP C", id: "vip")
+                                  filterBtn("Banker", id: "B")
+                                  filterBtn("Player", id: "P")
+                                  filterBtn("Hòa", id: "T")
+                              }
+                              .padding(.horizontal, 16)
+                          }
+
+                          // Selected Table Bot Control Banner
+                          if let sel = chosenTable {
+                              let runningThis = app.activeToolsGame?.gameKey == game.gameKey && app.activeBcrTableId == sel.tableId
+                              VStack(spacing: 10) {
+                                  HStack {
+                                      VStack(alignment: .leading, spacing: 2) {
+                                          Text("BÀN ĐÃ CHỌN: \(sel.tableName.uppercased())")
+                                              .font(.system(size: 13, weight: .black)).foregroundColor(C17Theme.gold)
+                                          Text("Đánh Phiên #\(sel.nextPhien) • \(sel.duDoan) (\(sel.tyLeTinCay)%)")
+                                              .font(.system(size: 11.5, weight: .bold, design: .monospaced)).foregroundColor(.white)
+                                      }
+                                      Spacer()
+                                      Toggle("", isOn: Binding(
+                                          get: { runningThis },
+                                          set: { on in
+                                              if on {
+                                                  SoundFXEngine.shared.play(.toggleOn)
+                                                  app.startTools(for: game, subMode: "bcr", bcrTable: sel)
+                                              } else {
+                                                  SoundFXEngine.shared.play(.toggleOff)
+                                                  app.stopToolsCompletely()
+                                              }
+                                          }
+                                      ))
+                                      .labelsHidden()
+                                      .tint(C17Theme.emerald)
+                                  }
+
+                                  HStack(spacing: 8) {
+                                      Button {
+                                          SoundFXEngine.shared.play(runningThis ? .toggleOff : .toggleOn)
+                                          if runningThis {
+                                              app.stopToolsCompletely()
+                                          } else {
+                                              app.startTools(for: game, subMode: "bcr", bcrTable: sel)
+                                          }
+                                      } label: {
+                                          HStack(spacing: 6) {
+                                              Image(systemName: runningThis ? "stop.circle.fill" : "cpu.fill")
+                                              Text(runningThis ? "TẮT ROBOT BÀN NÀY" : "BẬT TOOLS ROBOT NGAY")
+                                                  .font(.system(size: 12, weight: .black))
+                                          }
+                                          .foregroundColor(runningThis ? .white : .black)
+                                          .frame(maxWidth: .infinity).padding(.vertical, 10)
+                                          .background(runningThis ? C17Theme.crimson : C17Theme.emerald)
+                                          .cornerRadius(11)
+                                      }
+
+                                      if !game.gameUrl.isEmpty {
+                                          Button {
+                                              SoundFXEngine.shared.play(.toggleOn)
+                                              if !runningThis {
+                                                  app.startTools(for: game, subMode: "bcr", bcrTable: sel)
+                                              }
+                                              app.baccaratPickerGame = nil
+                                              DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                                  app.playingWebViewGame = game
+                                              }
+                                          } label: {
+                                              Text("VÀO GAME")
+                                                  .font(.system(size: 12, weight: .black)).foregroundColor(.black)
+                                                  .padding(.horizontal, 14).padding(.vertical, 10)
+                                                  .background(C17Theme.cyan).cornerRadius(11)
+                                          }
+                                      }
+                                  }
+                              }
+                              .padding(13)
+                              .neonGlassCard(cornerRadius: 18, ledColors: [C17Theme.gold, C17Theme.emerald, C17Theme.cyan, C17Theme.gold], lineWidth: 2.0)
+                              .padding(.horizontal, 16)
+                          }
+
+                          // Tables List
+                          if app.bcrTablesLoading && app.bcrTables.isEmpty {
+                              Spacer()
+                              ProgressView("Đang tải toàn bộ bàn Baccarat Live...").tint(C17Theme.cyan).foregroundColor(.white)
+                              Spacer()
+                          } else if !app.bcrErrorMsg.isEmpty && app.bcrTables.isEmpty {
+                              Spacer()
+                              VStack(spacing: 10) {
+                                  Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 36)).foregroundColor(C17Theme.gold)
+                                  Text(app.bcrErrorMsg).font(.subheadline).foregroundColor(.white).multilineTextAlignment(.center)
+                              }
+                              .padding(24)
+                              Spacer()
+                          } else {
+                              ScrollView(showsIndicators: false) {
+                                  LazyVStack(spacing: 12) {
+                                      ForEach(filteredTables) { tbl in
+                                          BaccaratTable3DCard(
+                                              table: tbl,
+                                              isSelected: chosenTable?.tableId == tbl.tableId,
+                                              isBotActive: app.activeToolsGame?.gameKey == game.gameKey && app.activeBcrTableId == tbl.tableId
+                                          ) {
+                                              SoundFXEngine.shared.play(.tap)
+                                              withAnimation(.spring(response: 0.28)) {
+                                                  chosenTable = tbl
+                                              }
+                                          }
+                                      }
+                                  }
+                                  .padding(.horizontal, 16).padding(.bottom, 30)
+                              }
+                          }
+                      }
+                  }
+                  .onAppear {
+                      Task { await app.fetchBaccaratTables(silent: false) }
+                      pollTask = Task {
+                          while !Task.isCancelled {
+                              try? await Task.sleep(nanoseconds: 2_600_000_000)
+                              guard !Task.isCancelled else { break }
+                              await app.fetchBaccaratTables(silent: true)
+                              if let selId = chosenTable?.tableId,
+                                 let updated = app.bcrTables.first(where: { $0.tableId == selId }) {
+                                  chosenTable = updated
+                              }
+                          }
+                      }
+                  }
+                  .onDisappear {
+                      pollTask?.cancel()
+                      pollTask = nil
+                  }
+              }
+
+              private func kpiTile(_ title: String, _ val: String, color: Color) -> some View {
+                  VStack(spacing: 3) {
+                      Text(title).font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.65))
+                      Text(val).font(.system(size: 16, weight: .black, design: .monospaced)).foregroundColor(color)
+                  }
+                  .frame(maxWidth: .infinity).padding(.vertical, 8)
+                  .background(Color.black.opacity(0.4)).cornerRadius(12)
+                  .overlay(RoundedRectangle(cornerRadius: 12).stroke(color.opacity(0.4), lineWidth: 1))
+              }
+
+              private func filterBtn(_ title: String, id: String) -> some View {
+                  let active = filter == id
+                  return Button {
+                      SoundFXEngine.shared.play(.tap)
+                      filter = id
+                  } label: {
+                      Text(title)
+                          .font(.system(size: 11.5, weight: .bold))
+                          .foregroundColor(active ? .black : .white)
+                          .padding(.horizontal, 12).padding(.vertical, 7)
+                          .background(active ? C17Theme.cyan : Color.white.opacity(0.1))
+                          .clipShape(Capsule())
+                  }
+              }
+          }
+
+          struct BaccaratTable3DCard: View {
+              let table: BaccaratTableItem
+              let isSelected: Bool
+              let isBotActive: Bool
+              var onSelect: () -> Void
+
+              private var accent: Color {
+                  if !table.isLive { return .gray }
+                  switch table.maDuDoan {
+                  case "B": return C17Theme.crimson
+                  case "P": return C17Theme.cyan
+                  case "T": return C17Theme.emerald
+                  default: return C17Theme.gold
+                  }
+              }
+
+              var body: some View {
+                  Button(action: onSelect) {
+                      VStack(alignment: .leading, spacing: 9) {
+                          HStack {
+                              HStack(spacing: 6) {
+                                  Circle().fill(table.isLive ? accent : .gray).frame(width: 8, height: 8)
+                                  Text(table.tableName)
+                                      .font(.system(size: 15, weight: .black, design: .rounded)).foregroundColor(.white)
+                                  if table.isVip {
+                                      Text("VIP").font(.system(size: 9, weight: .black)).foregroundColor(.black)
+                                          .padding(.horizontal, 6).padding(.vertical, 2).background(C17Theme.gold).clipShape(Capsule())
+                                  }
+                                  if table.isLive && table.tyLeTinCay >= 80 {
+                                      Text("🔥 SÁT").font(.system(size: 9, weight: .black)).foregroundColor(C17Theme.gold)
+                                          .padding(.horizontal, 6).padding(.vertical, 2).background(C17Theme.gold.opacity(0.2)).clipShape(Capsule())
+                                  }
+                                  if isBotActive {
+                                      Text("BOT ON").font(.system(size: 9, weight: .black)).foregroundColor(.black)
+                                          .padding(.horizontal, 6).padding(.vertical, 2).background(C17Theme.emerald).clipShape(Capsule())
+                                  }
+                              }
+                              Spacer()
+                              Text(table.isLive && table.nextPhien > 0 ? "Đánh #\(table.nextPhien)" : "Tạm nghỉ")
+                                  .font(.system(size: 11, weight: .black, design: .monospaced))
+                                  .foregroundColor(C17Theme.cyan)
+                                  .padding(.horizontal, 8).padding(.vertical, 4)
+                                  .background(C17Theme.cyan.opacity(0.15)).cornerRadius(8)
+                          }
+
+                          HStack(spacing: 12) {
+                              ZStack {
+                                  Circle()
+                                      .fill(accent.opacity(0.25))
+                                      .frame(width: 42, height: 42)
+                                      .overlay(Circle().stroke(accent, style: StrokeStyle(lineWidth: 2.2, dash: [4, 3])))
+                                  Text(table.maDuDoan.isEmpty ? "?" : table.maDuDoan)
+                                      .font(.system(size: 19, weight: .black)).foregroundColor(.white)
+                              }
+
+                              VStack(alignment: .leading, spacing: 2) {
+                                  Text("DỰ ĐOÁN PHIÊN #\(table.nextPhien > 0 ? "\(table.nextPhien)" : "—")")
+                                      .font(.system(size: 9.5, weight: .bold)).foregroundColor(.white.opacity(0.65))
+                                  Text(table.duDoan)
+                                      .font(.system(size: 16.5, weight: .black, design: .rounded)).foregroundColor(accent)
+                              }
+                              Spacer()
+                              VStack(alignment: .trailing, spacing: 2) {
+                                  Text(table.tyLeTinCay > 0 ? "\(table.tyLeTinCay)%" : "--%")
+                                      .font(.system(size: 18, weight: .black, design: .monospaced)).foregroundColor(C17Theme.gold)
+                                  Text("B:\(table.bankerCount) P:\(table.playerCount) T:\(table.tieCount)")
+                                      .font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundColor(.white.opacity(0.75))
+                              }
+                          }
+                          .padding(10).background(Color.black.opacity(0.35)).cornerRadius(13)
+
+                          if !table.loaiCau.isEmpty {
+                              Text(table.loaiCau)
+                                  .font(.system(size: 11.5, weight: .bold)).foregroundColor(C17Theme.gold).lineLimit(1)
+                          }
+
+                          // 15-Bead LED Road
+                          let beads = Array(table.lichSuGanNhat.suffix(15))
+                          HStack(spacing: 3.5) {
+                              ForEach(0..<15, id: \.self) { i in
+                                  let ch = i < beads.count ? String(beads[i]) : ""
+                                  let isLast = !ch.isEmpty && i == beads.count - 1
+                                  ZStack {
+                                      Circle()
+                                          .fill(ch == "B" ? C17Theme.crimson : (ch == "P" ? C17Theme.cyan : (ch == "T" ? C17Theme.emerald : Color.white.opacity(0.08))))
+                                          .frame(width: 17, height: 17)
+                                          .overlay(Circle().stroke(isLast ? C17Theme.gold : Color.clear, lineWidth: 1.6))
+                                      Text(ch).font(.system(size: 8.5, weight: .black)).foregroundColor(.white)
+                                  }
+                              }
+                          }
+                          .frame(maxWidth: .infinity)
+                          .padding(.vertical, 5).background(Color.black.opacity(0.42)).cornerRadius(10)
+                      }
+                      .padding(13)
+                      .neonGlassCard(
+                          cornerRadius: 18,
+                          ledColors: isSelected ? [C17Theme.gold, C17Theme.emerald, C17Theme.gold] : [accent, C17Theme.violet, accent],
+                          lineWidth: isSelected ? 2.2 : 1.3
+                      )
+                  }
+                  .buttonStyle(.plain)
+              }
+          }
+
+          // MARK: - 16. NON-BACCARAT GAME CONTROL SHEET
+          struct GameControlSheet: View {
+              @EnvironmentObject var app: AppState
+              let game: SyncedGame
+              @State private var chosenMode: String = "taixiu"
+
+              private var isRunningThisGame: Bool { app.activeToolsGame?.gameKey == game.gameKey }
+
+              var body: some View {
+                  ZStack {
+                      Cyber3DBackground()
+                      VStack(spacing: 18) {
+                          Capsule().fill(Color.white.opacity(0.3)).frame(width: 44, height: 5).padding(.top, 10)
+                          GameLogoView(urlString: game.logoUrl, fallbackHex: game.color, size: 78)
+
+                          VStack(spacing: 4) {
+                              Text(game.gameName).font(.system(size: 22, weight: .black, design: .rounded)).foregroundColor(.white)
+                              Text("\(app.categoryDisplayName(game.category)) • Ping \(game.pingMs)ms")
+                                  .font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundColor(C17Theme.cyan)
+                          }
+
+                          if game.isMaintenance {
+                              HStack(spacing: 10) {
+                                  Image(systemName: "exclamationmark.triangle.fill").foregroundColor(C17Theme.gold)
+                                  Text(game.maintenanceMessage.isEmpty ? "Cổng game này đang bảo trì." : game.maintenanceMessage)
+                                      .font(.system(size: 12.5, weight: .semibold)).foregroundColor(C17Theme.gold)
+                              }
+                              .padding(14).neonGlassCard(cornerRadius: 14, ledColors: [C17Theme.gold, C17Theme.crimson, C17Theme.gold])
+                          } else {
+                              if game.apiMode.lowercased() == "dual" {
+                                  HStack(spacing: 10) {
+                                      modeButton("Tài Xỉu", id: "taixiu")
+                                      modeButton("MD5 / Hũ", id: "hu")
+                                  }
+                              }
+
+                              HStack {
+                                  VStack(alignment: .leading, spacing: 3) {
+                                      Text("BẬT TOOLS ROBOT AI").font(.system(size: 14, weight: .black, design: .rounded)).foregroundColor(.white)
+                                      Text(isRunningThisGame ? "Robot đang nổi trực tiếp trên màn hình" : "Gạt bật để bung Robot + Khung Kính Neon")
+                                          .font(.system(size: 11)).foregroundColor(.white.opacity(0.75))
+                                  }
+                                  Spacer()
+                                  Toggle("", isOn: Binding(
+                                      get: { isRunningThisGame },
+                                      set: { on in
+                                          if on {
+                                              SoundFXEngine.shared.play(.toggleOn)
+                                              app.startTools(for: game, subMode: chosenMode)
+                                          } else {
+                                              SoundFXEngine.shared.play(.toggleOff)
+                                              app.stopToolsCompletely()
+                                          }
+                                      }
+                                  ))
+                                  .labelsHidden().tint(C17Theme.emerald)
+                              }
+                              .padding(16)
+                              .neonGlassCard(cornerRadius: 18, ledColors: isRunningThisGame ? [C17Theme.emerald, C17Theme.cyan, C17Theme.emerald] : [C17Theme.cyan, C17Theme.violet, C17Theme.cyan])
+
+                              if !game.gameUrl.isEmpty {
+                                  Button {
+                                      SoundFXEngine.shared.play(.toggleOn)
+                                      if !isRunningThisGame { app.startTools(for: game, subMode: chosenMode) }
+                                      app.selectedGameSheet = nil
+                                      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                          app.playingWebViewGame = game
+                                      }
+                                  } label: {
+                                      HStack(spacing: 8) {
+                                          Image(systemName: "play.circle.fill")
+                                          Text("VÀO GAME NGAY (ROBOT NỔI TRỰC TIẾP)")
+                                              .font(.system(size: 13.5, weight: .black, design: .rounded))
+                                      }
+                                      .foregroundColor(.black).frame(maxWidth: .infinity).padding(.vertical, 15)
+                                      .background(LinearGradient(colors: [C17Theme.cyan, C17Theme.emerald], startPoint: .leading, endPoint: .trailing))
+                                      .cornerRadius(15).shadow(color: C17Theme.emerald.opacity(0.55), radius: 10)
+                                  }
+                              }
+                          }
+                          Spacer()
+                          Button { SoundFXEngine.shared.play(.tap); app.selectedGameSheet = nil } label: {
+                              Text("Đóng").font(.system(size: 14, weight: .bold)).foregroundColor(.white.opacity(0.8)).padding(.vertical, 10)
+                          }
+                      }
+                      .padding(.horizontal, 20)
+                  }
+              }
+
+              private func modeButton(_ title: String, id: String) -> some View {
+                  let active = chosenMode == id
+                  return Button {
+                      SoundFXEngine.shared.play(.tap)
+                      chosenMode = id
+                      if isRunningThisGame { app.startTools(for: game, subMode: id) }
+                  } label: {
+                      Text(title).font(.system(size: 12.5, weight: .bold))
+                          .foregroundColor(active ? .black : .white)
+                          .frame(maxWidth: .infinity).padding(.vertical, 10)
+                          .background(active ? C17Theme.cyan : Color.white.opacity(0.1)).cornerRadius(12)
+                  }
+              }
+          }
+
+          // MARK: - 17. KEY, DEVICE, FPS & NOTIFICATION SETTINGS VIEW (NO ADMIN)
+          struct DeviceKeySettingsView: View {
+              @EnvironmentObject var app: AppState
+              @ObservedObject var fps = FPSMonitor.shared
+              @ObservedObject var sound = SoundFXEngine.shared
+              @ObservedObject var notif = LocalNotificationManager.shared
+              @State private var revealKey = false
+
+              var body: some View {
+                  ScrollView(showsIndicators: false) {
+                      VStack(spacing: 16) {
+                          C17Brand3DTitle(fontSize: 20, showSubtitle: false).padding(.top, 8)
+
+                          if let info = app.keyInfo {
+                              VStack(alignment: .leading, spacing: 12) {
+                                  HStack {
+                                      Image(systemName: "key.fill").foregroundColor(C17Theme.cyan)
+                                      Text("TÌNH TRẠNG BẢN QUYỀN KEY").font(.system(size: 13, weight: .black)).foregroundColor(.white)
+                                      Spacer()
+                                      Text(info.statusLabel).font(.system(size: 10.5, weight: .black)).foregroundColor(.black)
+                                          .padding(.horizontal, 10).padding(.vertical, 4)
+                                          .background(info.isLifetime ? C17Theme.gold : C17Theme.emerald).clipShape(Capsule())
+                                  }
+                                  infoRow("Gói kích hoạt", info.packageName, valueColor: C17Theme.cyan)
+                                  HStack {
+                                      Text("Mã Key").font(.system(size: 12.5)).foregroundColor(.white.opacity(0.7))
+                                      Spacer()
+                                      Text(revealKey ? info.keyCode : maskedKey(info.keyCode))
+                                          .font(.system(size: 12.5, weight: .bold, design: .monospaced)).foregroundColor(.white)
+                                      Button { SoundFXEngine.shared.play(.tap); revealKey.toggle() } label: {
+                                          Image(systemName: revealKey ? "eye.slash.fill" : "eye.fill").foregroundColor(C17Theme.cyan)
+                                      }
+                                  }
+                                  infoRow("Thời gian nhập", info.activatedAt)
+                                  infoRow("Thời gian hết hạn", info.isLifetime ? "Vĩnh viễn" : info.expiresAt, valueColor: C17Theme.gold)
+                                  infoRow("Còn lại", app.formatRemainingTime(), valueColor: C17Theme.emerald)
+                                  infoRow("Thiết bị đang dùng", "\(info.usedDevices) / \(info.maxDevices)")
+                              }
+                              .padding(16).neonGlassCard(cornerRadius: 20)
+                          }
+
+                          VStack(alignment: .leading, spacing: 12) {
+                              HStack {
+                                  Image(systemName: "speedometer").foregroundColor(C17Theme.magenta)
+                                  Text("THIẾT BỊ & CÀI ĐẶT FPS").font(.system(size: 13, weight: .black)).foregroundColor(.white)
+                                  Spacer()
+                                  Text("\(fps.currentFPS) FPS").font(.system(size: 12, weight: .black, design: .monospaced)).foregroundColor(C17Theme.emerald)
+                              }
+                              infoRow("Thiết bị", "\(UIDevice.current.name) (\(SecurityGuard.deviceModelIdentifier()))")
+                              infoRow("Hệ điều hành", "iOS \(UIDevice.current.systemVersion)")
+                              infoRow("Tần số quét tối đa", "\(fps.maxDeviceFPS) Hz")
+                              infoRow("Mã phần cứng", "\(SecurityGuard.deviceHash().prefix(18).uppercased())...")
+
+                              HStack(spacing: 8) {
+                                  ForEach([30, 60, 120], id: \.self) { rate in
+                                      let sel = fps.targetUIFPS == rate
+                                      Button {
+                                          SoundFXEngine.shared.play(.tap)
+                                          fps.targetUIFPS = rate
+                                          NoticeManager.shared.show("Đã đổi FPS", "Mục tiêu giao diện: \(rate) FPS", style: .info, duration: 2.0)
+                                      } label: {
+                                          Text("\(rate) FPS").font(.system(size: 12, weight: .black, design: .monospaced))
+                                              .foregroundColor(sel ? .black : .white)
+                                              .frame(maxWidth: .infinity).padding(.vertical, 9)
+                                              .background(sel ? C17Theme.cyan : Color.white.opacity(0.1)).cornerRadius(10)
+                                      }
+                                  }
+                              }
+
+                              Toggle(isOn: $fps.showFPSOverlay) {
+                                  Text("Hiển thị bộ đếm FPS trực tiếp").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                              }
+                              .tint(C17Theme.cyan).onChange(of: fps.showFPSOverlay) { _ in SoundFXEngine.shared.play(.tap) }
+                          }
+                          .padding(16).neonGlassCard(cornerRadius: 20, ledColors: [C17Theme.magenta, C17Theme.violet, C17Theme.cyan, C17Theme.magenta])
+
+                          VStack(alignment: .leading, spacing: 12) {
+                              HStack {
+                                  Image(systemName: "bell.and.waves.left.and.right.fill").foregroundColor(C17Theme.gold)
+                                  Text("ÂM THANH & THÔNG BÁO GAME MỚI").font(.system(size: 13, weight: .black)).foregroundColor(.white)
+                              }
+
+                              Toggle(isOn: $sound.isEnabled) {
+                                  Text("Âm thanh hiệu ứng khi bấm").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                              }
+                              .tint(C17Theme.emerald).onChange(of: sound.isEnabled) { en in if en { SoundFXEngine.shared.play(.success) } }
+
+                              HStack {
+                                  VStack(alignment: .leading, spacing: 2) {
+                                      Text("Thông báo Game mới về điện thoại").font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                                      Text(notif.authStatus == .authorized ? "Trạng thái: Đã cấp phép" : "Trạng thái: Chưa bật quyền")
+                                          .font(.system(size: 11)).foregroundColor(notif.authStatus == .authorized ? C17Theme.emerald : C17Theme.gold)
+                                  }
+                                  Spacer()
+                                  Button {
+                                      SoundFXEngine.shared.play(.tap)
+                                      if notif.authStatus == .denied {
+                                          if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                                      } else {
+                                          notif.requestPermission(showNotice: true)
+                                      }
+                                  } label: {
+                                      Text(notif.authStatus == .authorized ? "ĐÃ BẬT" : "CẤP QUYỀN")
+                                          .font(.system(size: 11, weight: .black)).foregroundColor(.black)
+                                          .padding(.horizontal, 12).padding(.vertical, 7)
+                                          .background(notif.authStatus == .authorized ? C17Theme.emerald : C17Theme.gold).clipShape(Capsule())
+                                  }
+                              }
+                          }
+                          .padding(16).neonGlassCard(cornerRadius: 20, ledColors: [C17Theme.gold, C17Theme.cyan, C17Theme.gold])
+
+                          Button {
+                              SoundFXEngine.shared.play(.toggleOff)
+                              app.logout()
+                          } label: {
+                              HStack {
+                                  Image(systemName: "rectangle.portrait.and.arrow.right")
+                                  Text("ĐĂNG XUẤT KEY HIỆN TẠI").font(.system(size: 13.5, weight: .black))
+                              }
+                              .foregroundColor(.white).frame(maxWidth: .infinity).padding(.vertical, 14)
+                              .background(C17Theme.crimson.opacity(0.85)).cornerRadius(15)
+                          }
+                          .padding(.bottom, 100)
+                      }
+                      .padding(.horizontal, 16)
+                  }
+              }
+
+              private func maskedKey(_ k: String) -> String {
+                  guard k.count > 8 else { return "••••••••" }
+                  return "\(k.prefix(4))••••\(k.suffix(4))"
+              }
+
+              private func infoRow(_ label: String, _ value: String, valueColor: Color = .white) -> some View {
+                  HStack {
+                      Text(label).font(.system(size: 12.5)).foregroundColor(.white.opacity(0.7))
+                      Spacer()
+                      Text(value).font(.system(size: 12.5, weight: .bold, design: .monospaced)).foregroundColor(valueColor).lineLimit(1)
+                  }
+              }
+          }
+
+          // MARK: - 18. ROOT CONTAINER
+          struct RootContentView: View {
+              @EnvironmentObject var app: AppState
+              @ObservedObject var fps = FPSMonitor.shared
+              @Environment(\.scenePhase) private var scenePhase
+              @State private var activeTab: Int = 0
+
+              var body: some View {
+                  ZStack {
+                      Cyber3DBackground()
+
+                      if app.isAuthenticated {
+                          ZStack(alignment: .bottom) {
+                              Group {
+                                  if activeTab == 0 { HomeGamesView() }
+                                  else { DeviceKeySettingsView() }
+                              }
+
+                              HStack(spacing: 14) {
+                                  tabButton(index: 0, icon: "gamecontroller.fill", title: "Cổng Game")
+                                  tabButton(index: 1, icon: "slider.horizontal.3", title: "Key & Cài Đặt")
+                              }
+                              .padding(8)
+                              .neonGlassCard(cornerRadius: 24, ledColors: [C17Theme.cyan, C17Theme.violet, C17Theme.magenta, C17Theme.cyan], lineWidth: 1.5)
+                              .padding(.horizontal, 26).padding(.bottom, 10)
+                          }
+                      } else {
+                          KeyLoginView()
+                      }
+
+                      if fps.showFPSOverlay {
+                          VStack {
+                              HStack {
+                                  Text("\(fps.currentFPS) FPS")
+                                      .font(.system(size: 10.5, weight: .black, design: .monospaced))
+                                      .foregroundColor(C17Theme.emerald)
+                                      .padding(.horizontal, 8).padding(.vertical, 4)
+                                      .background(Color.black.opacity(0.65)).clipShape(Capsule())
+                                      .overlay(Capsule().stroke(C17Theme.emerald.opacity(0.7), lineWidth: 1))
+                                  Spacer()
+                              }
+                              .padding(.leading, 14).padding(.top, 2)
+                              Spacer()
+                          }
+                          .allowsHitTesting(false)
+                      }
+
+                      NoticeOverlayContainer()
+                  }
+                  .sheet(item: $app.selectedGameSheet) { game in
+                      GameControlSheet(game: game).environmentObject(app)
+                  }
+                  .fullScreenCover(item: $app.baccaratPickerGame) { game in
+                      BaccaratTablesSheet(game: game).environmentObject(app)
+                  }
+                  .fullScreenCover(item: $app.playingWebViewGame) { game in
+                      InAppGamePlayView(game: game) { app.playingWebViewGame = nil }
+                  }
+                  .onChange(of: scenePhase) { phase in
+                      if phase == .active {
+                          LocalNotificationManager.shared.refreshStatus()
+                          app.evaluateExpirationTick()
+                          if app.isAuthenticated {
+                              Task { await app.syncFromWebsite(manual: false) }
+                          }
+                      }
+                  }
+              }
+
+              private func tabButton(index: Int, icon: String, title: String) -> some View {
+                  let selected = activeTab == index
+                  return Button {
+                      SoundFXEngine.shared.play(.tap)
+                      withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { activeTab = index }
+                  } label: {
+                      HStack(spacing: 7) {
+                          Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                          Text(title).font(.system(size: 13, weight: .black, design: .rounded))
+                      }
+                      .foregroundColor(selected ? .black : .white.opacity(0.8))
+                      .frame(maxWidth: .infinity).padding(.vertical, 11)
+                      .background(
+                          Group {
+                              if selected { LinearGradient(colors: [C17Theme.cyan, C17Theme.emerald], startPoint: .leading, endPoint: .trailing) }
+                              else { Color.clear }
+                          }
+                      )
+                      .clipShape(Capsule())
+                  }
+              }
+          }
+
+          @main
+          struct C17ToolsHUDApp: App {
+              @StateObject private var appState = AppState()
+
+              var body: some Scene {
+                  WindowGroup {
+                      RootContentView()
+                          .environmentObject(appState)
+                          .preferredColorScheme(.dark)
+                  }
+              }
+          }
+          EOF
+
+      - name: Generate Xcode Project
+        run: xcodegen generate
+
+      - name: Build Unsigned Release App
+        run: |
+          xcodebuild \
+            -project C17ToolsHUD.xcodeproj \
+            -scheme C17ToolsHUD \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/C17ToolsHUD.app Payload/
+          zip -r -9 C17Tools_CongNghe_v5_1.ipa Payload
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: C17Tools_CongNghe_v5_1.ipa
+          path: C17Tools_CongNghe_v5_1.ipa
